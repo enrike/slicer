@@ -1,6 +1,6 @@
 # Slicer (JUCE / C++)
 
-Port of the web app `slicer.html` (ixi-audio.net) to a native plugin and standalone app.
+Port of the old Slicer app (www.ixi-audio.net) to a native plugin and standalone app.
 
 | Platform | Formats |
 |----------|---------|
