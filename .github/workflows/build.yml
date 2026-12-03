@@ -1,0 +1,105 @@
+name: Build
+
+# Every push / pull request builds Linux, macOS and Windows and uploads the binaries as
+# workflow artifacts. Pushing a tag that starts with "v" (e.g. v1.0) also publishes a
+# GitHub Release with one zip per platform.
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux,   os: ubuntu-24.04 }
+          - { name: macOS,   os: macos-14 }
+          - { name: Windows, os: windows-2022 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libfreetype-dev \
+            libfontconfig1-dev ninja-build xvfb zip
+
+      - name: Configure
+        shell: bash
+        run: |
+          EXTRA=""
+          if [ "$RUNNER_OS" = "macOS" ]; then EXTRA='-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then EXTRA="-G Ninja -DSLICER_BUILD_TESTS=ON"; fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release $EXTRA
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test (Linux)
+        if: runner.os == 'Linux'
+        run: mkdir -p build/test-output && xvfb-run -a ./build/SlicerTest build/test-output
+
+      - name: Package
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME//\//-}"
+          PKG="Slicer-${VERSION}-${{ matrix.name }}"
+          mkdir -p "dist/$PKG"
+          SRC=build/Slicer_artefacts/Release
+          for d in Standalone VST3 AU LV2; do
+            if [ -d "$SRC/$d" ]; then cp -R "$SRC/$d" "dist/$PKG/"; fi
+          done
+          cp LICENSE README.md "dist/$PKG/"
+          cd dist
+          case "$RUNNER_OS" in
+            macOS)   ditto -c -k --keepParent "$PKG" "$PKG.zip" ;;   # keeps bundle symlinks
+            Windows) 7z a -tzip "$PKG.zip" "$PKG" > /dev/null ;;
+            *)       zip -qry "$PKG.zip" "$PKG" ;;
+          esac
+          echo "PKG=$PKG" >> "$GITHUB_ENV"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PKG }}
+          path: dist/${{ env.PKG }}
+
+      - name: Upload release zip
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: dist/${{ env.PKG }}.zip
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Slicer $GITHUB_REF_NAME" \
+            --generate-notes

@@ -1,0 +1,94 @@
+# Slicer (JUCE / C++)
+
+Port of the web app `slicer.html` (ixi-audio.net) to a native plugin and standalone app.
+
+| Platform | Formats |
+|----------|---------|
+| Windows  | Standalone (.exe), VST3 |
+| macOS    | Standalone (.app), VST3, AU (universal arm64 + x86_64 in CI) |
+| Linux    | Standalone, VST3, LV2 |
+
+## Building
+
+Requirements: CMake ≥ 3.22, a C++17 compiler (VS 2022, Xcode 14+, GCC 11+/Clang 14+).
+JUCE 8.0.12 is downloaded automatically. To use your own checkout: `-DJUCE_DIR=/path/to/JUCE`.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+```
+
+Results end up in `build/Slicer_artefacts/Release/{Standalone,VST3,AU,LV2}`.
+Add `-DSLICER_COPY_AFTER_BUILD=ON` to install the plugins into your user plugin folders.
+
+On Linux, install first:
+
+```bash
+sudo apt install libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev
+```
+
+Offline tests (render audio, sessions, plugin state, editor screenshot):
+
+```bash
+cmake -S . -B build -DSLICER_BUILD_TESTS=ON && cmake --build build --target SlicerTest
+./build/SlicerTest out/        # on a headless Linux box: xvfb-run -a ./build/SlicerTest out/
+```
+
+`.github/workflows/build.yml` builds all three platforms on GitHub Actions and uploads the binaries.
+
+## Building on GitHub (Windows / macOS / Linux)
+
+`.github/workflows/build.yml` builds the three platforms on every push (tab **Actions**;
+the binaries are under **Artifacts** of each run). The Linux job also runs the tests.
+
+To publish a **Release** with one zip per platform (Standalone, VST3, LV2 and AU on macOS,
+plus `LICENSE` and this README), push a tag that starts with `v`:
+
+```bash
+git tag v1.0
+git push origin v1.0
+```
+
+The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <file>`
+(or right-click > Open) the first time.
+
+## Code structure
+
+| File | Contents |
+|------|----------|
+| `Source/SlicerModel.h` | Pure maths ported 1:1 from the JS (`sl`, `getRate`, pitch ↔ Y mapping, snap, bounce/warp) |
+| `Source/PluginProcessor.*` | Audio engine (8 looping voices = `AudioBufferSourceNode` + `StereoPannerNode`), parameters, sample library, JSON sessions, WAV recording, plugin state |
+| `Source/FieldComponent.*` | The 2D control field (canvas): layers, nodes, links, guides, marquee, HUD |
+| `Source/InspectorPanel.*` | Right panel: Samples / Layers & Movement / Settings |
+| `Source/Widgets.*` | VU meter, region waveform, pitch range |
+| `Source/PluginEditor.*` | Top bar, layout, shortcuts, file dialogs, sessions |
+| `Source/UiKit.h` | The web version's palette, buttons, badges and LookAndFeel |
+
+## Differences from the web version
+
+* **Automatable parameters**: nodes (X/Y), region, pitch range, mutes, layers, reverse, invert pan, bounce, snap,
+  box speed, master and play. Layer box positions are state (not parameters), because the automatic motion moves them.
+* Box motion runs on the audio thread, so it also works with the editor closed and when rendering offline.
+* The plugin state saves the session plus the paths of the loaded samples (they reload when the project is opened).
+* Sessions `.json` use the same schema (v2) as the web version: they can be swapped between the two.
+* Stopping does a 30 ms fade-out (the web version cuts dry).
+* In the standalone app, the engine badge (running/suspended) opens the audio device settings.
+* Ctrl+click on a layer = Cmd+click on macOS (Ctrl+click there is the right click).
+* The ixi logo is embedded from `Resources/ixi_logo.png` (`juce_add_binary_data`).
+
+Before distributing, review `COMPANY_NAME`, `BUNDLE_ID`, `PLUGIN_MANUFACTURER_CODE`/`PLUGIN_CODE` and `LV2URI` in `CMakeLists.txt`.
+
+## License
+
+Copyright (C) 2026 ixi audio (www.ixi-audio.net)
+
+Slicer is free software: you can redistribute it and/or modify it under the terms of the
+**GNU General Public License** as published by the Free Software Foundation, either
+**version 3** of the License, or (at your option) any later version. See [`LICENSE`](LICENSE).
+
+Slicer is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Third-party code used by the builds keeps its own license:
+JUCE 8 (AGPLv3 or commercial JUCE license — the AGPLv3 is compatible with the GPLv3),
+the VST3 SDK (MIT), and the LV2 headers (ISC).

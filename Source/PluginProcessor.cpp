@@ -1,0 +1,927 @@
+/*
+    Slicer - 8-layer sample slicer with a 2D control field
+    Copyright (C) 2026 ixi audio (www.ixi-audio.net)
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace slicer;
+
+namespace
+{
+const NodePos kInitBoxes[kMaxLayers] = {
+    { .16f, .85f }, { .49f, .69f }, { .39f, .31f }, { .58f, .58f },
+    { .31f, .85f }, { .47f, .75f }, { .78f, .25f }, { .17f, .18f }
+};
+const NodePos kInitNodes[3] = { { .38f, .15f }, { .25f, .83f }, { .50f, .50f } };
+
+float rnd (juce::Random& r) { return r.nextFloat() * 2.0f - 1.0f; }
+
+/** Port of randRGB(): saturated colours away from white, black and grey. */
+juce::Colour randomLayerColour (juce::Random& r)
+{
+    for (int attempt = 0; attempt < 32; ++attempt)
+    {
+        const float c[3] = { r.nextFloat(), r.nextFloat(), r.nextFloat() };
+        const float mx = std::max ({ c[0], c[1], c[2] }), mn = std::min ({ c[0], c[1], c[2] });
+        const float sat = mx - mn, lum = (mx + mn) * 0.5f;
+        if (sat >= 0.55f && lum >= 0.22f && lum <= 0.78f)
+            return juce::Colour::fromFloatRGBA (c[0], c[1], c[2], 1.0f);
+    }
+    const float hi = 0.75f + r.nextFloat() * 0.25f, lo = r.nextFloat() * 0.2f;
+    const float mid = lo + (hi - lo) * (0.2f + r.nextFloat() * 0.6f);
+    const float perm[6][3] = { { hi, mid, lo }, { hi, lo, mid }, { mid, hi, lo }, { lo, hi, mid }, { mid, lo, hi }, { lo, mid, hi } };
+    const auto& p = perm[r.nextInt (6)];
+    return juce::Colour::fromFloatRGBA (p[0], p[1], p[2], 1.0f);
+}
+
+std::vector<float> buildPeaks (const juce::AudioBuffer<float>& b)
+{
+    constexpr int P = 900;
+    std::vector<float> pk (P, 0.0f);
+    const int len = b.getNumSamples();
+    const float* d = b.getReadPointer (0);
+    const int step = std::max (1, len / P);
+    for (int p = 0; p < P; ++p)
+    {
+        float m = 0.0f;
+        for (int i = p * step; i < std::min (len, (p + 1) * step); i += 8)
+            m = std::max (m, std::abs (d[i]));
+        pk[(size_t) p] = m;
+    }
+    const float mx = std::max (0.001f, *std::max_element (pk.begin(), pk.end()));
+    for (auto& v : pk) v /= mx;
+    return pk;
+}
+
+void atomicMax (std::atomic<float>& a, float v)
+{
+    float cur = a.load();
+    while (v > cur && ! a.compare_exchange_weak (cur, v)) {}
+}
+
+bool isNumber (const juce::var& v)                     { return v.isDouble() || v.isInt() || v.isInt64(); }
+} // namespace
+
+//==============================================================================
+SlicerAudioProcessor::SlicerAudioProcessor()
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "PARAMS", createLayout())
+{
+    formatManager.registerBasicFormats();
+    for (int n = 0; n < 3; ++n)
+    {
+        raw.nodeX[n] = apvts.getRawParameterValue (nodeXId (n));
+        raw.nodeY[n] = apvts.getRawParameterValue (nodeYId (n));
+    }
+    for (int i = 0; i < kMaxLayers; ++i)
+        raw.mute[i] = apvts.getRawParameterValue (muteId (i));
+    raw.clipStart = apvts.getRawParameterValue ("clipStart");
+    raw.clipEnd   = apvts.getRawParameterValue ("clipEnd");
+    raw.pitchMin  = apvts.getRawParameterValue ("pitchMin");
+    raw.pitchMax  = apvts.getRawParameterValue ("pitchMax");
+    raw.layers    = apvts.getRawParameterValue ("layers");
+    raw.play      = apvts.getRawParameterValue ("play");
+    raw.reverse   = apvts.getRawParameterValue ("reverse");
+    raw.bounce    = apvts.getRawParameterValue ("bounce");
+    raw.snap      = apvts.getRawParameterValue ("snap");
+    raw.boxSpeed  = apvts.getRawParameterValue ("boxSpeed");
+    raw.masterDb  = apvts.getRawParameterValue ("masterDb");
+    raw.invertPan = apvts.getRawParameterValue ("invertPan");
+    apvts.addParameterListener ("layers", this);
+
+    juce::Random r;
+    for (int i = 0; i < 3; ++i) { nodeVel[i][0] = rnd (r); nodeVel[i][1] = rnd (r); }
+
+    rebuildBoxes (kMaxLayers, nullptr);
+    regenerateLayerColours();
+    writerThread.startThread();
+    startTimer (1000);
+}
+
+SlicerAudioProcessor::~SlicerAudioProcessor()
+{
+    stopTimer();
+    apvts.removeParameterListener ("layers", this);
+    loaderPool.removeAllJobs (true, 10000);
+    stopRecording();
+    writerThread.stopThread (2000);
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout SlicerAudioProcessor::createLayout()
+{
+    using namespace juce;
+    AudioProcessorValueTreeState::ParameterLayout layout;
+    auto pid = [] (const String& id) { return ParameterID { id, 1 }; };
+    auto f01 = [&] (const String& id, const String& name, float def)
+    {
+        return std::make_unique<AudioParameterFloat> (pid (id), name, NormalisableRange<float> (0.0f, 1.0f, 0.0f), def);
+    };
+
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("masterDb"), "Master Volume",
+                                                       NormalisableRange<float> (-60.0f, 6.0f, 0.1f), -3.1f,
+                                                       AudioParameterFloatAttributes().withLabel ("dB")));
+    layout.add (std::make_unique<AudioParameterBool> (pid ("play"), "Play", false));
+    layout.add (std::make_unique<AudioParameterBool> (pid ("reverse"), "Reverse", false));
+    layout.add (std::make_unique<AudioParameterBool> (pid ("invertPan"), "Invert Pan", false));
+    layout.add (std::make_unique<AudioParameterBool> (pid ("bounce"), "Bounce (off = Warp)", true));
+    layout.add (std::make_unique<AudioParameterBool> (pid ("snap"), "Snap to Grid", false));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("boxSpeed"), "Box Speed", NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.0f));
+    layout.add (std::make_unique<AudioParameterInt> (pid ("layers"), "Layers", kMinLayers, kMaxLayers, kMaxLayers));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("clipStart"), "Region Start", NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("clipEnd"), "Region End", NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f));
+    layout.add (std::make_unique<AudioParameterInt> (pid ("pitchMin"), "Pitch Range Bottom", -36, 36, -12));
+    layout.add (std::make_unique<AudioParameterInt> (pid ("pitchMax"), "Pitch Range Top", -36, 36, 12));
+
+    const char* nodeNames[3] = { "White (Start)", "Black (Length)", "Grey (Pitch)" };
+    for (int n = 0; n < 3; ++n)
+    {
+        layout.add (f01 (nodeXId (n), String (nodeNames[n]) + " X", kInitNodes[n].x));
+        layout.add (f01 (nodeYId (n), String (nodeNames[n]) + " Y", kInitNodes[n].y));
+    }
+    for (int i = 0; i < kMaxLayers; ++i)
+        layout.add (std::make_unique<AudioParameterBool> (pid (muteId (i)), "Mute Layer " + String (i), false));
+
+    return layout;
+}
+
+//==============================================================================
+float SlicerAudioProcessor::getParam (const juce::String& id) const
+{
+    if (auto* v = apvts.getRawParameterValue (id))
+        return v->load();
+    jassertfalse;
+    return 0.0f;
+}
+
+void SlicerAudioProcessor::setParam (const juce::String& id, float plainValue)
+{
+    if (auto* p = apvts.getParameter (id))
+    {
+        const float norm = p->convertTo0to1 (plainValue);
+        if (std::abs (norm - p->getValue()) < 1e-7f) return;
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (norm);
+        p->endChangeGesture();
+    }
+}
+
+void SlicerAudioProcessor::beginGesture (const juce::String& id)  { if (auto* p = apvts.getParameter (id)) p->beginChangeGesture(); }
+void SlicerAudioProcessor::endGesture (const juce::String& id)    { if (auto* p = apvts.getParameter (id)) p->endChangeGesture(); }
+
+void SlicerAudioProcessor::setParamInGesture (const juce::String& id, float plainValue)
+{
+    if (auto* p = apvts.getParameter (id))
+        p->setValueNotifyingHost (p->convertTo0to1 (plainValue));
+}
+
+ModelParams SlicerAudioProcessor::getModelParams() const
+{
+    ModelParams mp;
+    for (int n = 0; n < 3; ++n)
+    {
+        mp.nodes[n].x = raw.nodeX[n]->load();
+        mp.nodes[n].y = raw.nodeY[n]->load();
+    }
+    mp.clipStart = raw.clipStart->load();
+    mp.clipEnd   = raw.clipEnd->load();
+    mp.pitchB    = std::round (raw.pitchMin->load());
+    mp.pitchT    = std::round (raw.pitchMax->load());
+    mp.micro     = micro.load();
+    return mp;
+}
+
+int  SlicerAudioProcessor::getLayerCount() const       { return clampv ((int) std::round (raw.layers->load()), kMinLayers, kMaxLayers); }
+bool SlicerAudioProcessor::isMuted (int layer) const   { return raw.mute[layer]->load() > 0.5f; }
+
+//==============================================================================
+void SlicerAudioProcessor::parameterChanged (const juce::String& id, float newValue)
+{
+    if (id == "layers")
+    {
+        const int n = clampv ((int) std::round (newValue), kMinLayers, kMaxLayers);
+        if (builtLayerCount.load() != n)
+        {
+            rebuildBoxes (n, nullptr);
+            requestRestart();
+        }
+    }
+}
+
+void SlicerAudioProcessor::rebuildBoxes (int count, const juce::Array<juce::var>* custom)
+{
+    juce::Random r;
+    const auto mp = getModelParams();
+    const bool snap = getParam ("snap") > 0.5f;
+    const double h = canvasHeight.load();
+
+    for (int i = 0; i < kMaxLayers; ++i)
+    {
+        auto& b = boxes[(size_t) i];
+        const juce::var src = (custom != nullptr && i < custom->size()) ? (*custom)[i] : juce::var();
+        const bool hasCustom = src.isObject();
+
+        float x = hasCustom ? (isNumber (src["x"]) ? (float) clampv ((double) src["x"], 0.0, 1.0) : r.nextFloat())
+                            : kInitBoxes[i].x;
+        double y = hasCustom ? (isNumber (src["y"]) ? clampv ((double) src["y"], 0.0, 1.0) : 0.3 + 0.4 * r.nextDouble())
+                             : (double) kInitBoxes[i].y;
+        y = snapNormYToCents (mp, y, h, snap);
+
+        b.x.store (x);
+        b.y.store ((float) y);
+        b.vx.store (hasCustom && isNumber (src["vx"]) ? (float) (double) src["vx"] : rnd (r));
+        b.vy.store (hasCustom && isNumber (src["vy"]) ? (float) (double) src["vy"] : rnd (r));
+    }
+    builtLayerCount.store (count);
+    ++layoutVersion;
+}
+
+void SlicerAudioProcessor::regenerateLayerColours()
+{
+    auto& r = juce::Random::getSystemRandom();
+    ui.layerColours.clear();
+    for (int i = 0; i < kMaxLayers; ++i)
+        ui.layerColours.push_back (randomLayerColour (r));
+}
+
+void SlicerAudioProcessor::toggleMute (int layer)
+{
+    if (layer < 0 || layer >= getLayerCount()) return;
+    const bool m = ! isMuted (layer);
+    setParam (muteId (layer), m ? 1.0f : 0.0f);
+    postStatus ("Layer " + juce::String (layer) + ": " + (m ? "muted" : "active"));
+}
+
+void SlicerAudioProcessor::randomizeBoxes()
+{
+    auto& r = juce::Random::getSystemRandom();
+    const auto mp = getModelParams();
+    const bool snap = getParam ("snap") > 0.5f;
+    for (auto& b : boxes)
+    {
+        b.x.store (r.nextFloat());
+        b.y.store ((float) snapNormYToCents (mp, 0.15 + r.nextDouble() * 0.7, canvasHeight.load(), snap));
+        b.vx.store (rnd (r));
+        b.vy.store (rnd (r));
+    }
+}
+
+bool SlicerAudioProcessor::randomizeControlNode (int node)
+{
+    auto& r = juce::Random::getSystemRandom();
+    bool changed = false;
+    if (! ui.locks[node][0]) { setParam (nodeXId (node), r.nextFloat()); changed = true; }
+    if (! ui.locks[node][1])
+    {
+        double ny = r.nextDouble();
+        if (node == 2)
+            ny = snapNormYToCents (getModelParams(), ny, canvasHeight.load(), getParam ("snap") > 0.5f);
+        setParam (nodeYId (node), (float) ny);
+        changed = true;
+    }
+    return changed;
+}
+
+void SlicerAudioProcessor::randomizeBoxVelocity (int layer)
+{
+    auto& r = juce::Random::getSystemRandom();
+    boxes[(size_t) layer].vx.store (rnd (r));
+    boxes[(size_t) layer].vy.store (rnd (r));
+}
+
+void SlicerAudioProcessor::applySnapToMovablePoints()
+{
+    if (getParam ("snap") < 0.5f) return;
+    const auto mp = getModelParams();
+    const double h = canvasHeight.load();
+    for (auto& b : boxes)
+        b.y.store ((float) snapNormYToCents (mp, b.y.load(), h, true));
+    if (! ui.locks[2][1])
+        setParam (nodeYId (2), (float) snapNormYToCents (mp, mp.nodes[2].y, h, true));
+}
+
+//==============================================================================
+void SlicerAudioProcessor::prepareToPlay (double sampleRate, int)
+{
+    hostSampleRate = sampleRate > 0 ? sampleRate : 44100.0;
+    masterGainSmoothed = dbToGain (getParam ("masterDb"));
+    requestRestart();
+}
+
+bool SlicerAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto out = layouts.getMainOutputChannelSet();
+    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+}
+
+void SlicerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    midi.clear();
+    lastProcessMs.store (juce::Time::getMillisecondCounterHiRes());
+
+    const int numSamples = buffer.getNumSamples();
+    buffer.clear();
+    bool restart = restartRequested.exchange (false);
+    const bool relocate = relocateRequested.exchange (false);
+
+    // Pick up a newly activated sample without blocking.
+    {
+        const juce::SpinLock::ScopedTryLockType tl (sampleSwapLock);
+        if (tl.isLocked() && pendingSampleChanged)
+        {
+            audioSample = pendingSample;   // the previous one is still referenced by the library / graveyard
+            pendingSampleChanged = false;
+            restart = true;
+        }
+    }
+
+    const auto mp       = getModelParams();
+    const int layers    = getLayerCount();
+    const bool playing  = isPlaying();
+    const bool reverse  = raw.reverse->load() > 0.5f;
+    const bool bounce   = raw.bounce->load() > 0.5f;
+    const bool snap     = raw.snap->load() > 0.5f;
+
+    if (reverse != lastReverse) { lastReverse = reverse; restart = true; }
+    if (playing && ! wasPlaying) restart = true;
+    if (! playing && wasPlaying) fadeSamplesLeft = (int) (0.03 * hostSampleRate);
+    wasPlaying = playing;
+
+    // Automatic box motion (runs even with the editor closed).
+    const float speed = raw.boxSpeed->load();
+    if (speed > 0.0f)
+    {
+        const double dt = std::min (0.1, numSamples / hostSampleRate);
+        const double h  = canvasHeight.load();
+        for (int i = 0; i < layers; ++i)
+        {
+            auto& b = boxes[(size_t) i];
+            float x = b.x.load(), y = b.y.load(), vx = b.vx.load(), vy = b.vy.load();
+            stepAxis (x, vx, vx * speed * dt * 0.12, bounce);
+            stepAxis (y, vy, vy * speed * dt * 0.12, bounce);
+            if (snap) y = (float) snapNormYToCents (mp, y, h, true);
+            b.x.store (x); b.y.store (y); b.vx.store (vx); b.vy.store (vy);
+        }
+    }
+
+    const bool fading = ! playing && fadeSamplesLeft > 0;
+    if (audioSample != nullptr && (playing || fading))
+    {
+        renderVoices (buffer, *audioSample, mp, layers, reverse, restart, fading, relocate);
+        voicesActive.store (true);
+        if (fading) fadeSamplesLeft -= numSamples;
+    }
+    else
+    {
+        voicesActive.store (false);
+    }
+
+    // Master gain (setTargetAtTime-like smoothing, tau = 15 ms) + metering.
+    const double target = dbToGain (raw.masterDb->load());
+    const double a = 1.0 - std::exp (-1.0 / (0.015 * hostSampleRate));
+    const int numCh = buffer.getNumChannels();
+    float pk[2] = { 0.0f, 0.0f };
+    for (int s = 0; s < numSamples; ++s)
+    {
+        masterGainSmoothed += (target - masterGainSmoothed) * a;
+        for (int ch = 0; ch < numCh; ++ch)
+        {
+            float& v = buffer.getWritePointer (ch)[s];
+            v *= (float) masterGainSmoothed;
+            if (ch < 2) pk[ch] = std::max (pk[ch], std::abs (v));
+        }
+    }
+    atomicMax (peakL, pk[0]);
+    atomicMax (peakR, numCh > 1 ? pk[1] : pk[0]);
+
+    const juce::ScopedLock sl (writerLock);
+    if (auto* w = activeWriter.load())
+        w->write (buffer.getArrayOfReadPointers(), numSamples);
+}
+
+void SlicerAudioProcessor::renderVoices (juce::AudioBuffer<float>& out, const SampleData& smp, const ModelParams& mp,
+                                         int layers, bool reverse, bool restart, bool fadingOut, bool relocate)
+{
+    const int N = smp.buffer.getNumSamples();
+    if (N < 2) return;
+
+    const int numOut = out.getNumChannels();
+    float* outL = out.getWritePointer (0);
+    float* outR = numOut > 1 ? out.getWritePointer (1) : nullptr;
+    const float* srcL = smp.buffer.getReadPointer (0);
+    const float* srcR = smp.buffer.getNumChannels() > 1 ? smp.buffer.getReadPointer (1) : nullptr;
+
+    const double sr = hostSampleRate;
+    const double aRate = 1.0 - std::exp (-1.0 / (0.020 * sr));
+    const double aGain = 1.0 - std::exp (-1.0 / ((fadingOut ? 0.005 : 0.030) * sr));
+    const double aPan  = 1.0 - std::exp (-1.0 / (0.030 * sr));
+    const double srcRatio = smp.sampleRate / sr;
+    const double panSign = raw.invertPan->load() > 0.5f ? -1.0 : 1.0;
+    const int numSamples = out.getNumSamples();
+    const int jumpF = std::max (1, (int) (0.005 * sr));   // 5 ms out + 5 ms in
+
+    auto read = [N, reverse] (const float* d, double pos) -> float
+    {
+        int i0 = (int) pos;
+        const float fr = (float) (pos - i0);
+        i0 = clampv (i0, 0, N - 1);
+        const int i1 = std::min (i0 + 1, N - 1);
+        const float a = reverse ? d[N - 1 - i0] : d[i0];
+        const float b = reverse ? d[N - 1 - i1] : d[i1];
+        return a + (b - a) * fr;
+    };
+
+    for (int i = 0; i < layers; ++i)
+    {
+        auto& v = voices[(size_t) i];
+        const auto s = computeSlice (mp, i);
+        // Loop points in the (possibly reversed) buffer, in samples.
+        const double ls = (reverse ? (1.0 - (s.st + s.L)) : s.st) * N;
+        double le       = (reverse ? (1.0 - s.st) : (s.st + s.L)) * N;
+        le = std::max (le, ls + 1.0);
+        const double len = le - ls;
+
+        const auto& b = boxes[(size_t) i];
+        const double targetRate = getRate (mp, i);
+        const double targetGain = fadingOut ? 0.0 : layerGain (b.y.load(), isMuted (i));
+        const double targetPan  = clampv ((b.x.load() * 2.0 - 1.0) * panSign, -1.0, 1.0);
+
+        if (restart)
+        {
+            v.pos  = ls;
+            v.gain = 0.0;
+            v.rate = targetRate;
+            v.pan  = targetPan;
+            v.jump = 0;
+        }
+        else if (relocate && v.jump == 0 && (v.pos < ls || v.pos >= le))
+        {
+            v.jump = 2 * jumpF;
+        }
+
+        // Pan law (Web Audio StereoPannerNode) as a 2x2 matrix. The trig is evaluated only at
+        // the start and end of the block; the smoothed pan is interpolated linearly in between.
+        struct PanM { float ll, rl, lr, rr; };   // outL = inL*ll + inR*rl ; outR = inR*rr + inL*lr
+        const bool stereoIn = srcR != nullptr;
+        auto panMatrix = [stereoIn] (double pan) -> PanM
+        {
+            constexpr double hp = juce::MathConstants<double>::halfPi;
+            if (! stereoIn)
+            {
+                const double x = (pan + 1.0) * 0.5 * hp;
+                return { (float) std::cos (x), 0.0f, (float) std::sin (x), 0.0f };
+            }
+            if (pan <= 0.0)
+            {
+                const double x = (pan + 1.0) * hp;
+                return { 1.0f, (float) std::cos (x), 0.0f, (float) std::sin (x) };
+            }
+            const double x = pan * hp;
+            return { (float) std::cos (x), 0.0f, (float) std::sin (x), 1.0f };
+        };
+        const double panEnd = targetPan + (v.pan - targetPan) * std::pow (1.0 - aPan, (double) numSamples);
+        const auto m0 = panMatrix (v.pan), m1 = panMatrix (panEnd);
+        v.pan = panEnd;
+        const float invN = 1.0f / (float) numSamples;
+
+        for (int n = 0; n < numSamples; ++n)
+        {
+            v.rate += (targetRate - v.rate) * aRate;
+            v.gain += (targetGain - v.gain) * aGain;
+
+            const float t = (float) n * invN;
+            const float ll = m0.ll + (m1.ll - m0.ll) * t, rl = m0.rl + (m1.rl - m0.rl) * t;
+            const float lr = m0.lr + (m1.lr - m0.lr) * t, rr = m0.rr + (m1.rr - m0.rr) * t;
+
+            const float inL = read (srcL, v.pos);
+            const float inR = stereoIn ? read (srcR, v.pos) : 0.0f;
+            const float l = inL * ll + inR * rl;
+            const float r = inR * rr + inL * lr;
+
+            float g = (float) v.gain;
+            if (v.jump > 0)
+            {
+                if (v.jump == jumpF) v.pos = ls;                    // silent point: move into the loop
+                g *= (float) std::abs (v.jump - jumpF) / (float) jumpF;
+                --v.jump;
+            }
+            if (outR != nullptr) { outL[n] += l * g; outR[n] += r * g; }
+            else                 { outL[n] += 0.5f * (l + r) * g; }
+
+            // AudioBufferSourceNode loop semantics: wrap when reaching loopEnd.
+            v.pos += v.rate * srcRatio;
+            if (v.pos >= le)
+                v.pos = ls + std::fmod (v.pos - le, len);
+        }
+
+        const double fileFrac = v.pos / N;
+        playheadFile[(size_t) i].store ((float) (reverse ? 1.0 - fileFrac : fileFrac));
+    }
+}
+
+//==============================================================================
+// Library
+void SlicerAudioProcessor::loadSampleFiles (const juce::Array<juce::File>& files, int activateIndexAfterLoad)
+{
+    if (files.isEmpty()) return;
+    ++pendingLoads;
+
+    loaderPool.addJob ([this, files, activateIndexAfterLoad]
+    {
+        int lastIndex = -1;
+        for (const auto& f : files)
+        {
+            postStatus ("Loading " + f.getFileName() + juce::String::fromUTF8 ("\xe2\x80\xa6"));
+            std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (f));
+            if (reader == nullptr || reader->lengthInSamples < 2 || reader->lengthInSamples > std::numeric_limits<int>::max())
+            {
+                postStatus (juce::String::fromUTF8 ("Could not read \xe2\x80\x9c") + f.getFileName()
+                            + juce::String::fromUTF8 ("\xe2\x80\x9d. Try wav, aiff, flac, mp3 or ogg."));
+                continue;
+            }
+
+            SampleData::Ptr sd = new SampleData();
+            const int len = (int) reader->lengthInSamples;
+            const int ch  = reader->numChannels > 1 ? 2 : 1;
+            sd->buffer.setSize (ch, len);
+            reader->read (&sd->buffer, 0, len, 0, true, ch > 1);
+            sd->sampleRate = reader->sampleRate > 0 ? reader->sampleRate : 44100.0;
+            sd->name = f.getFileName();
+            sd->file = f;
+            sd->peaks = buildPeaks (sd->buffer);
+
+            {
+                const juce::ScopedLock sl (libraryLock);
+                library.add (sd);
+                lastIndex = library.size() - 1;
+            }
+            ++libraryVersion;
+        }
+
+        if (activateIndexAfterLoad >= 0)  activateSample (activateIndexAfterLoad);
+        else if (lastIndex >= 0)          activateSample (lastIndex);
+        --pendingLoads;
+    });
+}
+
+void SlicerAudioProcessor::activateSample (int index)
+{
+    SampleData::Ptr s;
+    {
+        const juce::ScopedLock sl (libraryLock);
+        if (juce::isPositiveAndBelow (index, library.size()))
+        {
+            s = library[index];
+            activeIndex = index;
+        }
+        else
+        {
+            activeIndex = -1;
+        }
+        activeSample = s;
+    }
+    {
+        const juce::SpinLock::ScopedLockType sl (sampleSwapLock);
+        pendingSample = s;
+        pendingSampleChanged = true;
+    }
+    ++libraryVersion;
+
+    if (s != nullptr)
+        postStatus (s->name + juce::String::fromUTF8 (" \xc2\xb7 ") + juce::String (s->getDurationSeconds(), 1) + " s");
+    else
+        postStatus ("No sample loaded");
+}
+
+void SlicerAudioProcessor::clearLibrary()
+{
+    {
+        const juce::ScopedLock sl (libraryLock);
+        graveyard.addArray (library);
+        library.clear();
+        activeSample = nullptr;
+        activeIndex = -1;
+    }
+    {
+        const juce::SpinLock::ScopedLockType sl (sampleSwapLock);
+        pendingSample = nullptr;
+        pendingSampleChanged = true;
+    }
+    setParam ("play", 0.0f);
+    ++libraryVersion;
+}
+
+juce::ReferenceCountedArray<SampleData> SlicerAudioProcessor::getLibrary() const
+{
+    const juce::ScopedLock sl (libraryLock);
+    return library;
+}
+
+int SlicerAudioProcessor::getActiveIndex() const
+{
+    const juce::ScopedLock sl (libraryLock);
+    return activeIndex;
+}
+
+SampleData::Ptr SlicerAudioProcessor::getActiveSample() const
+{
+    const juce::ScopedLock sl (libraryLock);
+    return activeSample;
+}
+
+void SlicerAudioProcessor::timerCallback()
+{
+    // Free samples that nobody (including the audio thread) references any more.
+    for (int i = graveyard.size(); --i >= 0;)
+        if (graveyard.getObjectPointerUnchecked (i)->getReferenceCount() == 1)
+            graveyard.remove (i);
+}
+
+//==============================================================================
+void SlicerAudioProcessor::postStatus (const juce::String& text)
+{
+    {
+        const juce::ScopedLock sl (statusLock);
+        statusText = text;
+    }
+    ++statusSerial;
+}
+
+juce::String SlicerAudioProcessor::getStatus() const
+{
+    const juce::ScopedLock sl (statusLock);
+    return statusText;
+}
+
+//==============================================================================
+// Sessions
+bool SlicerAudioProcessor::isSessionObject (const juce::var& v)
+{
+    return v.isObject() && v["boxes"].isArray() && v["nodes"].isArray();
+}
+
+juce::var SlicerAudioProcessor::snapshotSession() const
+{
+    using juce::var;
+    auto obj = [] { return var (new juce::DynamicObject()); };
+    auto set = [] (var& o, const char* k, const var& v) { o.getDynamicObject()->setProperty (k, v); };
+
+    var s = obj();
+    set (s, "app", "Slicer");
+    set (s, "version", 2);
+    const int n = getLayerCount();
+    set (s, "layerCount", n);
+
+    juce::Array<var> bx;
+    for (int i = 0; i < n; ++i)
+    {
+        const auto& b = boxes[(size_t) i];
+        var o = obj();
+        set (o, "x", b.x.load()); set (o, "y", b.y.load()); set (o, "m", isMuted (i));
+        set (o, "vx", b.vx.load()); set (o, "vy", b.vy.load());
+        bx.add (o);
+    }
+    set (s, "boxes", bx);
+
+    juce::Array<var> nodes, locks;
+    for (int i = 0; i < 3; ++i)
+    {
+        var o = obj();
+        set (o, "x", getParam (nodeXId (i))); set (o, "y", getParam (nodeYId (i)));
+        set (o, "vx", nodeVel[i][0]); set (o, "vy", nodeVel[i][1]);
+        nodes.add (o);
+        var l = obj();
+        set (l, "x", ui.locks[i][0]); set (l, "y", ui.locks[i][1]);
+        locks.add (l);
+    }
+    set (s, "nodes", nodes);
+    set (s, "lockNodeAxes", locks);
+
+    var clip = obj();
+    set (clip, "start", getParam ("clipStart")); set (clip, "end", getParam ("clipEnd"));
+    set (s, "clip", clip);
+
+    var pitch = obj();
+    set (pitch, "b", (int) std::round (getParam ("pitchMin")));
+    set (pitch, "c", 0);
+    set (pitch, "t", (int) std::round (getParam ("pitchMax")));
+    set (pitch, "micro", micro.load());
+    set (s, "pitch", pitch);
+
+    set (s, "reverse",   getParam ("reverse") > 0.5f);
+    set (s, "invertPan", getParam ("invertPan") > 0.5f);
+    set (s, "bounce",    getParam ("bounce") > 0.5f);
+    var autoObj = obj();
+    set (autoObj, "box", getParam ("boxSpeed"));
+    set (s, "auto", autoObj);
+    const float db = getParam ("masterDb");
+    set (s, "master", dbToGain (db));
+    set (s, "masterDb", db);
+    set (s, "bgColor", "#" + ui.background.toDisplayString (false).toLowerCase());
+    set (s, "snapGrid", getParam ("snap") > 0.5f);
+    set (s, "guides", ui.guides);
+    set (s, "animationFps", ui.animationFps);   // native-only key, ignored by the web version
+    return s;
+}
+
+bool SlicerAudioProcessor::applySession (const juce::var& o)
+{
+    if (! isSessionObject (o)) return false;
+
+    const auto* boxArr = o["boxes"].getArray();
+    const int count = isNumber (o["layerCount"]) ? clampv ((int) std::round ((double) o["layerCount"]), kMinLayers, kMaxLayers)
+                                                 : clampv (boxArr->size() > 0 ? boxArr->size() : kMaxLayers, kMinLayers, kMaxLayers);
+
+    // Mark the count as built first so the "layers" listener doesn't reset the boxes to defaults.
+    builtLayerCount.store (count);
+    setParam ("layers", (float) count);
+    rebuildBoxes (count, boxArr);
+    for (int i = 0; i < kMaxLayers; ++i)
+    {
+        const bool m = i < boxArr->size() && (bool) (*boxArr)[i]["m"];
+        setParam (muteId (i), m ? 1.0f : 0.0f);
+    }
+
+    if (const auto* nodes = o["nodes"].getArray())
+        for (int i = 0; i < std::min (3, nodes->size()); ++i)
+        {
+            const auto& n = (*nodes)[i];
+            if (isNumber (n["x"])) setParam (nodeXId (i), (float) clampv ((double) n["x"], 0.0, 1.0));
+            if (isNumber (n["y"])) setParam (nodeYId (i), (float) clampv ((double) n["y"], 0.0, 1.0));
+            if (isNumber (n["vx"])) nodeVel[i][0] = (float) (double) n["vx"];
+            if (isNumber (n["vy"])) nodeVel[i][1] = (float) (double) n["vy"];
+        }
+
+    if (const auto* locks = o["lockNodeAxes"].getArray())
+        for (int i = 0; i < std::min (3, locks->size()); ++i)
+            if ((*locks)[i].isObject())
+            {
+                ui.locks[i][0] = (bool) (*locks)[i]["x"];
+                ui.locks[i][1] = (bool) (*locks)[i]["y"];
+            }
+
+    const auto clip = o["clip"];
+    if (isNumber (clip["start"]) && isNumber (clip["end"]))
+    {
+        const double cs = clampv ((double) clip["start"], 0.0, 1.0 - kMinClipSpan);
+        const double ce = clampv ((double) clip["end"], cs + kMinClipSpan, 1.0);
+        setParam ("clipStart", (float) cs);
+        setParam ("clipEnd", (float) ce);
+    }
+
+    const auto pitch = o["pitch"];
+    if (pitch.isObject())
+    {
+        if (isNumber (pitch["b"])) setParam ("pitchMin", (float) clampv (std::round ((double) pitch["b"]), -36.0, 36.0));
+        if (isNumber (pitch["t"])) setParam ("pitchMax", (float) clampv (std::round ((double) pitch["t"]), -36.0, 36.0));
+        if (pitch["micro"].isBool()) micro.store ((bool) pitch["micro"]);
+    }
+
+    auto setBool = [this, &o] (const char* key, const char* param)
+    {
+        if (o[key].isBool()) setParam (param, (bool) o[key] ? 1.0f : 0.0f);
+    };
+    setBool ("reverse", "reverse");
+    setBool ("invertPan", "invertPan");
+    setBool ("bounce", "bounce");
+    setBool ("snapGrid", "snap");
+
+    if (isNumber (o["auto"]["box"])) setParam ("boxSpeed", (float) clampv ((double) o["auto"]["box"], 0.0, 1.0));
+    if (isNumber (o["masterDb"]))     setParam ("masterDb", (float) clampv ((double) o["masterDb"], -60.0, 6.0));
+    else if (isNumber (o["master"]))  setParam ("masterDb", gainToDb ((float) (double) o["master"]));
+
+    if (o["bgColor"].isString())
+    {
+        auto hex = o["bgColor"].toString().trim().toLowerCase().removeCharacters ("#");
+        if (hex.length() == 3)
+            hex = juce::String::charToString (hex[0]) + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+        if (hex.length() == 6 && hex.containsOnly ("0123456789abcdef"))
+            ui.background = juce::Colour ((juce::uint32) (0xff000000u | (juce::uint32) hex.getHexValue32()));
+    }
+    if (o["guides"].isBool()) ui.guides = (bool) o["guides"];
+    if (isNumber (o["animationFps"])) ui.animationFps = clampv ((int) (double) o["animationFps"], 5, 60);
+
+    regenerateLayerColours();
+    requestRestart();
+    return true;
+}
+
+//==============================================================================
+// Recording
+juce::String SlicerAudioProcessor::makeWavFileName (juce::Time t)
+{
+    auto p2 = [] (int n) { return juce::String (n).paddedLeft ('0', 2); };
+    return "slicer_" + juce::String (t.getYear()) + "_" + p2 (t.getMonth() + 1) + "_" + p2 (t.getDayOfMonth())
+           + "_" + p2 (t.getHours()) + "_" + p2 (t.getMinutes()) + ".wav";
+}
+
+bool SlicerAudioProcessor::startRecording()
+{
+    if (isRecording()) return false;
+
+    recordingStart = juce::Time::getCurrentTime();
+    recordingFile = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                        .getNonexistentChildFile ("slicer_recording", ".wav");
+
+    std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (recordingFile);
+    if (static_cast<juce::FileOutputStream*> (stream.get())->failedToOpen())
+        return false;
+
+    juce::WavAudioFormat wav;
+    const int channels = std::max (1, getTotalNumOutputChannels());
+    auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}
+                                                   .withSampleRate (hostSampleRate)
+                                                   .withNumChannels (channels)
+                                                   .withBitsPerSample (16));
+    if (writer == nullptr)
+        return false;
+
+    threadedWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread, 32768);
+    const juce::ScopedLock sl (writerLock);
+    activeWriter.store (threadedWriter.get());
+    return true;
+}
+
+juce::File SlicerAudioProcessor::stopRecording()
+{
+    {
+        const juce::ScopedLock sl (writerLock);
+        activeWriter.store (nullptr);
+    }
+    threadedWriter.reset();   // flushes and closes the file
+    return recordingFile;
+}
+
+//==============================================================================
+// Plugin state = session JSON + sample library file paths
+void SlicerAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    juce::ValueTree state ("SlicerState");
+    state.setProperty ("version", 1, nullptr);
+    state.setProperty ("session", juce::JSON::toString (snapshotSession(), true), nullptr);
+
+    juce::StringArray paths;
+    for (auto* s : getLibrary())
+        paths.add (s->file.getFullPathName());
+    state.setProperty ("samples", paths.joinIntoString ("\n"), nullptr);
+    state.setProperty ("activeSample", getActiveIndex(), nullptr);
+
+    if (auto xml = state.createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void SlicerAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr) return;
+    auto state = juce::ValueTree::fromXml (*xml);
+    if (! state.hasType ("SlicerState")) return;
+
+    applySession (juce::JSON::parse (state["session"].toString()));
+
+    juce::Array<juce::File> files;
+    const int wanted = state.getProperty ("activeSample", -1);
+    int activate = -1, idx = 0;
+    for (auto& p : juce::StringArray::fromLines (state["samples"].toString()))
+    {
+        if (p.isEmpty()) { ++idx; continue; }
+        juce::File f (p);
+        if (f.existsAsFile())
+        {
+            if (idx == wanted) activate = files.size();
+            files.add (f);
+        }
+        ++idx;
+    }
+    clearLibrary();
+    if (! files.isEmpty())
+        loadSampleFiles (files, activate >= 0 ? activate : 0);
+}
+
+//==============================================================================
+juce::AudioProcessorEditor* SlicerAudioProcessor::createEditor()
+{
+    return new SlicerAudioProcessorEditor (*this);
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new SlicerAudioProcessor();
+}

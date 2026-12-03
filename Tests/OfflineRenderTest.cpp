@@ -1,0 +1,323 @@
+/*
+    Slicer - 8-layer sample slicer with a 2D control field
+    Copyright (C) 2026 ixi audio (www.ixi-audio.net)
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+// Headless checks for the Slicer engine. Run: SlicerTest <output-dir>
+#include <JuceHeader.h>
+#include "PluginProcessor.h"
+#include <sys/resource.h>
+#include <thread>
+
+namespace
+{
+int failures = 0;
+void check (bool ok, const juce::String& what)
+{
+    std::cout << (ok ? "  [ok]   " : "  [FAIL] ") << what << std::endl;
+    if (! ok) ++failures;
+}
+
+juce::File writeTestWav (const juce::File& dir)
+{
+    // 2 s stereo: 220 Hz sine on L, 330 Hz on R, with a decaying envelope every 0.25 s.
+    const double sr = 44100.0;
+    juce::AudioBuffer<float> b (2, (int) (sr * 2));
+    for (int i = 0; i < b.getNumSamples(); ++i)
+    {
+        const double t = i / sr, env = std::exp (-std::fmod (t, 0.25) * 12.0);
+        b.setSample (0, i, (float) (0.8 * env * std::sin (2 * juce::MathConstants<double>::pi * 220 * t)));
+        b.setSample (1, i, (float) (0.8 * env * std::sin (2 * juce::MathConstants<double>::pi * 330 * t)));
+    }
+    auto f = dir.getChildFile ("test_tone.wav");
+    f.deleteFile();
+    std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (f);
+    juce::WavAudioFormat wav;
+    auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (sr).withNumChannels (2).withBitsPerSample (16));
+    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    return f;
+}
+
+void waitFor (std::function<bool()> cond, int ms = 5000)
+{
+    const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
+    while (! cond() && juce::Time::getMillisecondCounter() < end)
+        juce::Thread::sleep (10);
+}
+
+float render (SlicerAudioProcessor& p, juce::AudioBuffer<float>& out, int blocks, int bs = 512)
+{
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> block (2, bs);
+    out.setSize (2, blocks * bs);
+    float peak = 0;
+    for (int i = 0; i < blocks; ++i)
+    {
+        p.processBlock (block, midi);
+        for (int ch = 0; ch < 2; ++ch)
+            out.copyFrom (ch, i * bs, block, ch, 0, bs);
+        peak = std::max (peak, block.getMagnitude (0, bs));
+    }
+    return peak;
+}
+} // namespace
+
+static int runBenchmark (const juce::File& outDir, float realSpeed, int fps)
+{
+    auto proc = std::make_unique<SlicerAudioProcessor>();
+    proc->prepareToPlay (48000.0, 256);
+    proc->loadSampleFiles ({ writeTestWav (outDir) });
+    waitFor ([&] { return proc->getActiveSample() != nullptr && ! proc->isLoadingSamples(); });
+    proc->setParam ("play", 1.0f);
+    juce::AudioBuffer<float> out;
+    render (*proc, out, 50, 256);
+
+    // audio: 10 s of audio in 256-sample blocks
+    const int blocks = (int) (10.0 * 48000 / 256);
+    auto t0 = juce::Time::getMillisecondCounterHiRes();
+    render (*proc, out, blocks, 256);
+    const double audioMs = juce::Time::getMillisecondCounterHiRes() - t0;
+    std::cout << "audio: " << audioMs << " ms for 10 s of audio  (" << (audioMs / 100.0) << " % of one core)" << std::endl;
+
+    std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditor());
+    ed->setSize (1360, 800);
+    juce::Image img (juce::Image::ARGB, 1360, 800, true);
+    for (float speed : { 0.0f, 0.5f })
+    {
+        proc->setParam ("boxSpeed", speed);
+        const int frames = 120;
+        t0 = juce::Time::getMillisecondCounterHiRes();
+        for (int i = 0; i < frames; ++i)
+        {
+            render (*proc, out, 8, 256);    // ~1 frame worth of audio
+            juce::Graphics g (img);
+            ed->paintEntireComponent (g, true);
+        }
+        const double ms = (juce::Time::getMillisecondCounterHiRes() - t0) / frames;
+        std::cout << "full editor paint (box speed " << speed << "): " << ms << " ms/frame  -> at 60 fps = "
+                  << ms * 60.0 / 10.0 << " % of one core" << std::endl;
+    }
+
+    // Realistic run: editor in an on-screen window, message loop running, audio thread in real time.
+    ed.reset();
+    auto cpuSeconds = []
+    {
+        rusage ru {};
+        getrusage (RUSAGE_SELF, &ru);
+        return ru.ru_utime.tv_sec + ru.ru_stime.tv_sec + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1e6;
+    };
+    // (the message loop can only be run once per process, so one speed per run)
+    proc->ui.animationFps = fps;
+    for (float speed : { realSpeed })
+    {
+        proc->setParam ("boxSpeed", speed);
+        std::unique_ptr<juce::AudioProcessorEditor> win (proc->createEditor());
+        win->setSize (1360, 800);
+        win->addToDesktop (0);
+        win->setVisible (true);
+
+        std::atomic<bool> run { true };
+        std::thread audio ([&]
+        {
+            juce::AudioBuffer<float> b (2, 256);
+            juce::MidiBuffer m;
+            auto next = juce::Time::getMillisecondCounterHiRes();
+            while (run)
+            {
+                proc->processBlock (b, m);
+                next += 256.0 / 48.0;
+                const auto wait = next - juce::Time::getMillisecondCounterHiRes();
+                if (wait > 0) juce::Thread::sleep ((int) wait);
+            }
+        });
+
+        const double c0 = cpuSeconds(), w0 = juce::Time::getMillisecondCounterHiRes();
+        juce::Timer::callAfterDelay (8000, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+        juce::MessageManager::getInstance()->runDispatchLoop();
+        const double cpu = cpuSeconds() - c0, wall = (juce::Time::getMillisecondCounterHiRes() - w0) / 1000.0;
+        run = false;
+        audio.join();
+        std::cout << "REAL window + audio (box speed " << speed << "): " << juce::String (100.0 * cpu / wall, 1)
+                  << " % of one core  (animation " << fps << " fps)" << std::endl;
+        win.reset();
+    }
+    return 0;
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 2 && juce::String (argv[2]) == "--bench")
+        return runBenchmark (juce::File (argv[1]), argc > 3 ? juce::String (argv[3]).getFloatValue() : 0.0f,
+                             argc > 4 ? juce::String (argv[4]).getIntValue() : 30);
+    const juce::File outDir = argc > 1 ? juce::File (argv[1]) : juce::File::getCurrentWorkingDirectory();
+    outDir.createDirectory();
+
+    auto proc = std::make_unique<SlicerAudioProcessor>();
+    proc->prepareToPlay (48000.0, 512);
+    juce::AudioBuffer<float> out;
+
+    std::cout << "Engine" << std::endl;
+    check (render (*proc, out, 20) <= 0.0f, "silent with no sample");
+
+    const auto wavFile = writeTestWav (outDir);
+    proc->loadSampleFiles ({ wavFile });
+    waitFor ([&] { return proc->getActiveSample() != nullptr && ! proc->isLoadingSamples(); });
+    check (proc->getActiveSample() != nullptr, "sample loaded and activated");
+    check (proc->getActiveSample() != nullptr && proc->getActiveSample()->peaks.size() == 900, "900 overview peaks");
+
+    proc->setParam ("play", 1.0f);
+    const float peak = render (*proc, out, 400);    // ~4.3 s
+    check (peak > 0.01f && peak < 1.5f, "audible output when playing (peak " + juce::String (peak, 3) + ")");
+    check (out.getMagnitude (1, 0, out.getNumSamples()) > 0.01f, "right channel has signal");
+    check (! out.hasBeenCleared(), "buffer not cleared");
+    bool finite = true;
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < out.getNumSamples(); ++i)
+            finite = finite && std::isfinite (out.getSample (ch, i));
+    check (finite, "no NaN/Inf in output");
+
+    {   // save what the engine plays so it can be auditioned
+        auto f = outDir.getChildFile ("slicer_render.wav");
+        f.deleteFile();
+        std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (f);
+        juce::WavAudioFormat wav;
+        auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (48000).withNumChannels (2).withBitsPerSample (16));
+        w->writeFromAudioSampleBuffer (out, 0, out.getNumSamples());
+    }
+
+    for (int i = 0; i < 8; ++i) proc->setParam (SlicerAudioProcessor::muteId (i), 1.0f);
+    render (*proc, out, 40);
+    check (render (*proc, out, 20) < 1e-4f, "all layers muted -> silence");
+    for (int i = 0; i < 8; ++i) proc->setParam (SlicerAudioProcessor::muteId (i), 0.0f);
+
+    proc->setParam ("reverse", 1.0f);
+    check (render (*proc, out, 100) > 0.01f, "reverse playback produces audio");
+    proc->setParam ("reverse", 0.0f);
+
+    proc->setParam ("layers", 3.0f);
+    check (proc->getLayerCount() == 3, "layer count param");
+    check (std::abs (proc->boxes[0].x.load() - 0.16f) < 1e-6f, "boxes reset to initial layout on layer change");
+    check (render (*proc, out, 50) > 0.01f, "3 layers still play");
+
+    {   // Region moved away from the playheads: they jump into the new loop on mouse-up
+        proc->setParam ("clipStart", 0.0f);  proc->setParam ("clipEnd", 0.2f);
+        render (*proc, out, 50);
+        proc->setParam ("clipEnd", 1.0f);    proc->setParam ("clipStart", 0.8f);
+        render (*proc, out, 1);
+        bool before = false;
+        for (int i = 0; i < 3; ++i) before = before || proc->playheadFile[(size_t) i].load() < 0.75f;
+        proc->relocateVoicesIntoLoop();
+        render (*proc, out, 4);
+        bool inside = true;
+        for (int i = 0; i < 3; ++i) inside = inside && proc->playheadFile[(size_t) i].load() >= 0.79f;
+        check (before && inside, "relocate moves playheads into the new region");
+        proc->setParam ("clipStart", 0.0f);  proc->setParam ("clipEnd", 1.0f);
+    }
+
+    proc->setParam ("boxSpeed", 1.0f);
+    const float x0 = proc->boxes[1].x.load();
+    render (*proc, out, 200);
+    check (std::abs (proc->boxes[1].x.load() - x0) > 1e-4f, "box motion moves boxes");
+    proc->setParam ("boxSpeed", 0.0f);
+
+    proc->setParam ("play", 0.0f);
+    render (*proc, out, 10);
+    check (render (*proc, out, 10) < 1e-5f, "stop fades to silence");
+
+    std::cout << "Model" << std::endl;
+    {
+        auto mp = proc->getModelParams();
+        mp.nodes[2] = { 0.5f, 0.5f };
+        check (std::abs (slicer::getRate (mp, 0) - 1.0) < 1e-9, "grey node at centre = 1.00x");
+        mp.nodes[2].y = 0.0f;
+        check (std::abs (slicer::getRate (mp, 0) - std::pow (2.0, mp.pitchT / 12.0)) < 1e-9, "grey node at top = pitchMax");
+        check (std::abs (slicer::semitonesToNormY (mp, slicer::normYToSemitones (mp, 0.8)) - 0.8) < 1e-9, "pitch mapping round-trips");
+    }
+
+    std::cout << "Sessions & state" << std::endl;
+    proc->setParam ("node0x", 0.123f);
+    proc->setParam ("pitchMax", 7.0f);
+    proc->setParam (SlicerAudioProcessor::muteId (1), 1.0f);
+    proc->ui.locks[1][0] = true;
+    proc->ui.background = juce::Colour (0xff112233);
+    const auto json = juce::JSON::toString (proc->snapshotSession());
+    outDir.getChildFile ("session.json").replaceWithText (json);
+
+    auto proc2 = std::make_unique<SlicerAudioProcessor>();
+    check (proc2->applySession (juce::JSON::parse (json)), "session JSON applies");
+    check (proc2->getLayerCount() == 3, "layerCount restored");
+    check (std::abs (proc2->getParam ("node0x") - 0.123f) < 1e-4f, "node restored");
+    check (juce::roundToInt (proc2->getParam ("pitchMax")) == 7, "pitch range restored");
+    check (proc2->isMuted (1) && ! proc2->isMuted (0), "mutes restored from boxes[].m");
+    check (proc2->ui.locks[1][0], "axis locks restored");
+    check (proc2->ui.background == juce::Colour (0xff112233), "background restored");
+    check (std::abs (proc2->boxes[2].y.load() - proc->boxes[2].y.load()) < 1e-6f, "box positions restored");
+
+    // A session written by the web version (subset of fields, 3-digit colour)
+    const char* webSession = R"({"app":"Slicer","version":2,"layerCount":2,
+        "boxes":[{"x":0.1,"y":0.2,"m":false,"vx":0.3,"vy":-0.2},{"x":0.9,"y":0.7,"m":true,"vx":0.1,"vy":0.4}],
+        "nodes":[{"x":0.5,"y":0.5},{"x":0.3,"y":0.6},{"x":0.5,"y":0.25}],
+        "clip":{"start":0.2,"end":0.6},"pitch":{"b":-24,"c":0,"t":24,"micro":true},
+        "reverse":true,"bounce":false,"auto":{"box":0.4},"master":0.5,"bgColor":"#abc","guides":false})";
+    check (proc2->applySession (juce::JSON::parse (webSession)), "web-version session applies");
+    check (proc2->getLayerCount() == 2 && proc2->isMuted (1), "web session layers + mute");
+    check (proc2->getParam ("reverse") > 0.5f && proc2->getParam ("bounce") < 0.5f, "web session switches");
+    check (std::abs (proc2->getParam ("masterDb") - slicer::gainToDb (0.5f)) < 0.06f, "master gain -> dB");
+    check (proc2->ui.background == juce::Colour (0xffaabbcc) && ! proc2->ui.guides, "short hex colour + guides");
+    check (! proc2->applySession (juce::JSON::parse ("{\"foo\":1}")), "invalid session rejected");
+
+    juce::MemoryBlock state;
+    proc->getStateInformation (state);
+    auto proc3 = std::make_unique<SlicerAudioProcessor>();
+    proc3->setStateInformation (state.getData(), (int) state.getSize());
+    waitFor ([&] { return proc3->getActiveSample() != nullptr && ! proc3->isLoadingSamples(); });
+    check (proc3->getActiveSample() != nullptr && proc3->getActiveSample()->file == wavFile, "plugin state reloads the sample library");
+    check (std::abs (proc3->getParam ("node0x") - 0.123f) < 1e-4f, "plugin state restores parameters");
+
+    std::cout << "Editor" << std::endl;
+    {
+        proc->setParam ("layers", 8.0f);
+        proc->setParam ("clipStart", 0.1f);
+        proc->setParam ("clipEnd", 0.85f);
+        proc->setParam ("play", 1.0f);
+        render (*proc, out, 30);
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditor());
+        ed->setSize (1360, 800);
+        waitFor ([] { return false; }, 300);
+        render (*proc, out, 5);
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        auto shot = outDir.getChildFile ("editor.png");
+        shot.deleteFile();
+        juce::FileOutputStream fos (shot);
+        juce::PNGImageFormat().writeImageToStream (img, fos);
+        check (img.isValid(), "editor renders (" + shot.getFullPathName() + ")");
+
+        ed->keyPressed (juce::KeyPress ('h', juce::ModifierKeys(), 'h'));
+        auto helpImg = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        auto helpShot = outDir.getChildFile ("help.png");
+        helpShot.deleteFile();
+        juce::FileOutputStream hos (helpShot);
+        juce::PNGImageFormat().writeImageToStream (helpImg, hos);
+        check (helpImg.isValid(), "help overlay renders");
+        ed.reset();
+    }
+
+    std::cout << (failures == 0 ? "ALL TESTS PASSED" : juce::String (failures) + " FAILURE(S)") << std::endl;
+    return failures == 0 ? 0 : 1;
+}
