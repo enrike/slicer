@@ -1,0 +1,46 @@
+# Slicer — notes for Claude sessions
+
+JUCE/C++ port of the ixi audio "Slicer" web app (8-layer sample slicer with a 2D control
+field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
+
+## Working rules (agreed with the user)
+
+- **Build and test locally after every change, and commit — but do NOT push to GitHub until
+  the user asks** ("sube", "quiero probarlo", "push"…). Changes are batched so the
+  3-platform CI (Linux / Windows / macOS, ~20 min) runs once per batch.
+- Never push to `main` directly: work on a branch; the user merges.
+- Tags `v*` publish a GitHub Release (one zip per platform). Only create one when asked.
+- The user writes in Spanish; answer in Spanish.
+- After a UI change, show a screenshot crop of the affected area.
+
+## Build & test
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSLICER_BUILD_TESTS=ON
+cmake --build build --parallel
+mkdir -p build/test-output && xvfb-run -a ./build/SlicerTest build/test-output
+```
+
+`SlicerTest` runs the engine/model/session checks and writes `editor.png` / `help.png`
+snapshots. `SlicerTest <dir> --bench <boxSpeed> <fps>` measures CPU with a real window.
+`-DJUCE_DIR=<path>` uses a local JUCE checkout instead of FetchContent (JUCE 8.0.12).
+
+## CI
+
+`.github/workflows/build.yml`: builds the three platforms on push / PR (documentation-only
+changes — `docs/**`, `**.md` — are skipped), can be started by hand ("Run workflow"), and on
+a `v*` tag publishes the Release. macOS runners sometimes stay queued and get cancelled for
+lack of capacity: "Re-run failed jobs" fixes it.
+
+## Code map
+
+- `Source/SlicerModel.h` — pure math ported from the web app (slices, rates, pitch, gain).
+- `Source/PluginProcessor.*` — parameters, audio engine (WebAudio loop/pan semantics),
+  box motion, sample library, sessions (JSON schema v2, compatible with the web app),
+  WAV recording, plugin state.
+- `Source/PluginEditor.*` — top bar, keyboard, file choosers, sessions, standalone window
+  tweaks (maximise button).
+- `Source/FieldComponent.*` — the 2D field (cached background/foreground images,
+  signature-based redraw, playhead strips, animation fps throttle).
+- `Source/InspectorPanel.*`, `Source/Widgets.*`, `Source/UiKit.h`, `Source/HelpOverlay.*`.
+- `Resources/ixi_logo.png` — embedded with `juce_add_binary_data`.

@@ -361,6 +361,18 @@ void SlicerAudioProcessorEditor::timerCallback()
 }
 
 //==============================================================================
+void SlicerAudioProcessorEditor::parentHierarchyChanged()
+{
+    // JUCE's StandaloneFilterWindow only asks for minimise + close; add the maximise button.
+    // (Plugin hosts own their windows, so this only applies to the standalone app.)
+    if (proc.wrapperType != juce::AudioProcessor::wrapperType_Standalone)
+        return;
+    if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
+        if (window->getMaximiseButton() == nullptr)
+            window->setTitleBarButtonsRequired (juce::DocumentWindow::allButtons, false);
+}
+
+//==============================================================================
 bool SlicerAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
 {
     const auto mods = key.getModifiers();
