@@ -674,6 +674,9 @@ juce::String SlicerAudioProcessor::getStatus() const
 // Sessions
 bool SlicerAudioProcessor::isSessionObject (const juce::var& v)
 {
+    // Sessions of other apps (e.g. Lauki) are refused: they say so in "app".
+    const auto app = v.isObject() ? v["app"] : juce::var();
+    if (app.isString() && ! app.toString().equalsIgnoreCase ("Slicer")) return false;
     return v.isObject() && v["boxes"].isArray() && v["nodes"].isArray();
 }
 

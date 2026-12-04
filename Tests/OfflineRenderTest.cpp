@@ -21,6 +21,7 @@
 // Headless checks for the Slicer engine. Run: SlicerTest <output-dir>
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include "Widgets.h"
 #include <sys/resource.h>
 #include <thread>
 
@@ -341,6 +342,26 @@ int main (int argc, char** argv)
                    && SlicerAudioProcessor::isSessionObject (restored->sessions["b.json"].data)
                    && restored->sessionsVersion.load() != sv, "session list survives save / restore of the state");
         waitFor ([&] { return ! restored->isLoadingSamples(); });
+        {
+            auto otherApp = juce::JSON::parse (webSession);
+            otherApp.getDynamicObject()->setProperty ("app", "Lauki");
+            check (! SlicerAudioProcessor::isSessionObject (otherApp) && ! restored->applySession (otherApp),
+                   "sessions of another app are refused");
+        }
+        {
+            // The session list: picking the current session again must reload it too.
+            ReselectComboBox combo;
+            combo.addItem ("a", 1); combo.addItem ("b", 2);
+            combo.setSelectedId (1, juce::dontSendNotification);
+            int changes = 0, reselects = 0;
+            combo.onChange   = [&] { ++changes; };
+            combo.onReselect = [&] { ++reselects; };
+            combo.itemChosen (1);   // same item
+            combo.itemChosen (0);   // dismissed
+            combo.itemChosen (2);   // another item
+            check (reselects == 1 && changes == 1 && combo.getSelectedId() == 2,
+                   "session list: choosing the current item again fires");
+        }
 
         // Reset to default: parameters and view back to defaults, samples and session list kept
         proc->resetToDefaults();

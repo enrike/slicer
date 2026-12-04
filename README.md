@@ -75,6 +75,9 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
 * The session list and the current session are saved with the plugin state (DAW project) and with the standalone
   app, so they are still there when it is reopened. "reset to default" (Session section) restores the default state
   but keeps the samples and the list.
+* Choosing the session that is already selected in the list reloads it (handy to go back to it after changing
+  things). Suggested file names start with `slicer-`, and sessions whose `"app"` is another app (e.g. Lauki) are
+  refused, so the two apps' sessions do not get mixed up.
 * The standalone "Options" menu only has the audio/MIDI settings (custom `Source/StandaloneApp.cpp`); saving,
   loading and resetting is done in the Session section.
 * Stopping does a 30 ms fade-out (the web version cuts dry).

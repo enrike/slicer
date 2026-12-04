@@ -226,6 +226,7 @@ public:
         {
             if (! updating && actions.selectSession) actions.selectSession (sessionCombo.getSelectedItemIndex());
         };
+        sessionCombo.onReselect = sessionCombo.onChange;   // picking the current session again reloads it
         saveBtn.onClick   = [this] { if (actions.saveSession) actions.saveSession(); };
         importBtn.onClick = [this] { if (actions.importSession) actions.importSession(); };
         resetBtn.setTooltip ("Back to the default state (keeps the samples and the session list)");
@@ -601,7 +602,8 @@ private:
              pitchScaleL { mono (9.0f), muted }, pitchScaleC { mono (9.0f), muted, juce::Justification::centred },
              pitchScaleR { mono (9.0f), muted, juce::Justification::centredRight }, bgLbl { lblFont() }, bgHex, animLbl { lblFont() };
     TextItem nodeText[3];
-    juce::ComboBox sampleCombo, layersCombo, sessionCombo;
+    juce::ComboBox sampleCombo, layersCombo;
+    ReselectComboBox sessionCombo;
     StyledButton loadBtn { "Load Sample(s)", StyledButton::dark(), 10.0f },
                  deleteAllBtn { "delete all samples", StyledButton::danger(), 10.0f },
                  resetBtn { "reset to default", StyledButton::danger(), 10.0f },

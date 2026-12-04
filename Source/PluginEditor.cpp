@@ -640,7 +640,7 @@ void SlicerAudioProcessorEditor::saveSession()
         }
         base = clean.isNotEmpty() ? clean : "session";
     }
-    const auto fileName = base + "-" + stamp + ".json";
+    const auto fileName = "slicer-" + base + "-" + stamp + ".json";   // the app name tells it apart from other apps' sessions
 
     chooser = std::make_unique<juce::FileChooser> ("Save Slicer session", lastDirectory.getChildFile (fileName), "*.json");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
