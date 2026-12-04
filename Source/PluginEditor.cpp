@@ -365,11 +365,21 @@ void SlicerAudioProcessorEditor::parentHierarchyChanged()
 {
     // JUCE's StandaloneFilterWindow only asks for minimise + close; add the maximise button.
     // (Plugin hosts own their windows, so this only applies to the standalone app.)
-    if (proc.wrapperType != juce::AudioProcessor::wrapperType_Standalone)
+    // It is done asynchronously: this runs while the window is still being built (before it
+    // has been sized to fit the editor), and changing the title bar then makes the window lay
+    // itself out at its provisional size, which squeezed the editor down to its minimum size.
+    if (proc.wrapperType != juce::AudioProcessor::wrapperType_Standalone || maximiseButtonRequested)
         return;
-    if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
-        if (window->getMaximiseButton() == nullptr)
-            window->setTitleBarButtonsRequired (juce::DocumentWindow::allButtons, false);
+    if (findParentComponentOfClass<juce::DocumentWindow>() == nullptr)
+        return;
+    maximiseButtonRequested = true;
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SlicerAudioProcessorEditor> (this)]
+    {
+        if (safe != nullptr)
+            if (auto* window = safe->findParentComponentOfClass<juce::DocumentWindow>())
+                if (window->getMaximiseButton() == nullptr)
+                    window->setTitleBarButtonsRequired (juce::DocumentWindow::allButtons, false);
+    });
 }
 
 //==============================================================================
