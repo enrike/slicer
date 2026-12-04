@@ -73,6 +73,7 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
 * Sessions `.json` use the same schema (v2) as the web version: they can be swapped between the two.
 * Stopping does a 30 ms fade-out (the web version cuts dry).
 * In the standalone app, the engine badge (running/suspended) opens the audio device settings.
+* The standalone window has a maximise button (JUCE only shows minimise and close by default).
 * Ctrl+click on a layer = Cmd+click on macOS (Ctrl+click there is the right click).
 * The ixi logo is embedded from `Resources/ixi_logo.png` (`juce_add_binary_data`).
 
