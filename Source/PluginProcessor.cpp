@@ -538,16 +538,18 @@ void SlicerAudioProcessor::renderVoices (juce::AudioBuffer<float>& out, const Sa
 
 //==============================================================================
 // Library
-void SlicerAudioProcessor::loadSampleFiles (const juce::Array<juce::File>& files, int activateIndexAfterLoad)
+void SlicerAudioProcessor::loadSampleFiles (const juce::Array<juce::File>& files, int activateIndexAfterLoad, bool replaceLibrary)
 {
     if (files.isEmpty()) return;
     ++pendingLoads;
 
-    loaderPool.addJob ([this, files, activateIndexAfterLoad]
+    loaderPool.addJob ([this, files, activateIndexAfterLoad, replaceLibrary]
     {
-        int lastIndex = -1;
-        for (const auto& f : files)
+        int lastIndex = -1, activateLoaded = -1;
+        juce::ReferenceCountedArray<SampleData> loaded;   // replaceLibrary: the new library, swapped in at the end
+        for (int fi = 0; fi < files.size(); ++fi)
         {
+            const auto& f = files.getReference (fi);
             postStatus ("Loading " + f.getFileName() + juce::String::fromUTF8 ("\xe2\x80\xa6"));
             std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (f));
             if (reader == nullptr || reader->lengthInSamples < 2 || reader->lengthInSamples > std::numeric_limits<int>::max())
@@ -567,6 +569,12 @@ void SlicerAudioProcessor::loadSampleFiles (const juce::Array<juce::File>& files
             sd->file = f;
             sd->peaks = buildPeaks (sd->buffer);
 
+            if (replaceLibrary)
+            {
+                loaded.add (sd);
+                if (fi == activateIndexAfterLoad) activateLoaded = loaded.size() - 1;
+                continue;
+            }
             {
                 const juce::ScopedLock sl (libraryLock);
                 library.add (sd);
@@ -575,8 +583,23 @@ void SlicerAudioProcessor::loadSampleFiles (const juce::Array<juce::File>& files
             ++libraryVersion;
         }
 
-        if (activateIndexAfterLoad >= 0)  activateSample (activateIndexAfterLoad);
-        else if (lastIndex >= 0)          activateSample (lastIndex);
+        if (replaceLibrary)
+        {
+            // The old samples keep playing while the new ones load; then they are swapped in one go
+            // (the play state is left alone, so switching sessions mid-performance does not stop).
+            if (! loaded.isEmpty())
+            {
+                {
+                    const juce::ScopedLock sl (libraryLock);
+                    graveyard.addArray (library);
+                    library = loaded;
+                }
+                ++libraryVersion;
+                activateSample (activateLoaded >= 0 ? activateLoaded : 0);
+            }
+        }
+        else if (activateIndexAfterLoad >= 0)  activateSample (activateIndexAfterLoad);
+        else if (lastIndex >= 0)               activateSample (lastIndex);
         --pendingLoads;
     });
 }
@@ -885,8 +908,7 @@ void SlicerAudioProcessor::applySessionSamples (const juce::var& o, const juce::
         if (getActiveIndex() != activate) activateSample (activate);
         return;
     }
-    clearLibrary();
-    loadSampleFiles (files, activate);
+    loadSampleFiles (files, activate, true);   // replaces the library once loaded; keeps playing / stopped
 }
 
 void SlicerAudioProcessor::resetToDefaults()

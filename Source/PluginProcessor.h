@@ -133,7 +133,9 @@ public:
 
     //==============================================================================
     // Sample library
-    void loadSampleFiles (const juce::Array<juce::File>& files, int activateIndexAfterLoad = -1);
+    /** Loads files on a background thread. replaceLibrary: once they are loaded they replace the
+        whole library in one go (sessions); otherwise they are added to it. */
+    void loadSampleFiles (const juce::Array<juce::File>& files, int activateIndexAfterLoad = -1, bool replaceLibrary = false);
     void activateSample (int libraryIndex);
     void clearLibrary();
     juce::ReferenceCountedArray<SampleData> getLibrary() const;

@@ -72,6 +72,8 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
 * Sessions `.json` use the same schema (v2) as the web version: they can be swapped between the two. The native
   version adds `samples` (paths of the loaded files) and `activeSample`, which the web version ignores. Applying a
   session reloads its samples (unless they are already loaded) and looks for moved files next to the session file.
+  Switching sessions never starts or stops playback: while the new samples load the old one keeps playing, then
+  the library is swapped in one go.
 * The session list and the current session are saved with the plugin state (DAW project) and with the standalone
   app, so they are still there when it is reopened. "reset to default" (Session section) restores the default state
   but keeps the samples and the list.

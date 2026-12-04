@@ -319,6 +319,27 @@ int main (int argc, char** argv)
         check (other->getActiveSample() != nullptr && other->getActiveSample()->file == moved.getChildFile (wavFile.getFileName())
                    && other->lastMissingSamples.isEmpty(), "missing sample found next to the session file");
 
+        // Switching to a session with other samples keeps playing (or stopped): the old sample
+        // plays on while the new ones load, then the library is swapped in one go.
+        {
+            auto movedSnap = juce::JSON::parse (juce::JSON::toString (snap));
+            (*movedSnap["samples"].getArray())[0].getDynamicObject()->setProperty (
+                "path", moved.getChildFile (wavFile.getFileName()).getFullPathName());
+            fresh->setParam ("play", 1.0f);
+            fresh->applySession (movedSnap);
+            const bool oldStillActive = fresh->getActiveSample() != nullptr && fresh->getActiveSample()->file == wavFile;
+            waitFor ([&] { return ! fresh->isLoadingSamples(); });
+            check (fresh->isPlaying() && oldStillActive && fresh->getLibrary().size() == 1
+                       && fresh->getActiveSample() != nullptr
+                       && fresh->getActiveSample()->file == moved.getChildFile (wavFile.getFileName()),
+                   "switching session while playing keeps playing");
+            fresh->setParam ("play", 0.0f);
+            fresh->applySession (snap);
+            waitFor ([&] { return ! fresh->isLoadingSamples(); });
+            check (! fresh->isPlaying() && fresh->getActiveSample() != nullptr && fresh->getActiveSample()->file == wavFile,
+                   "switching session while stopped stays stopped");
+        }
+
         (*relocated["samples"].getArray())[0].getDynamicObject()->setProperty ("name", "gone.wav");
         auto none = std::make_unique<SlicerAudioProcessor>();
         none->applySession (relocated, outDir.getChildFile ("elsewhere/s.json"));
