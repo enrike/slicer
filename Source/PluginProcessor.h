@@ -22,6 +22,7 @@
 
 #include <JuceHeader.h>
 #include "SlicerModel.h"
+#include <map>
 
 //==============================================================================
 /** An audio file decoded into memory, plus the overview peaks used for drawing. */
@@ -149,9 +150,25 @@ public:
 
     //==============================================================================
     // Sessions (JSON, compatible with the web version's schema v2)
+    // A session also lists the loaded samples ("samples" / "activeSample", ignored by the web
+    // version). Applying one reloads them, unless the same files are already loaded; missing
+    // files are looked for by name next to sessionFile and reported in lastMissingSamples.
     juce::var snapshotSession() const;
-    bool applySession (const juce::var& session);
+    bool applySession (const juce::var& session, const juce::File& sessionFile = {});
     static bool isSessionObject (const juce::var& v);
+    juce::StringArray lastMissingSamples;
+
+    /** Back to the default state (parameters, boxes, locks, colours, view settings).
+        Keeps the loaded samples, the session list and the play state. */
+    void resetToDefaults();
+
+    // Session list shown in the panel; saved with the plugin / standalone state.
+    // Message thread only (getStateInformation reads it under sessionsLock).
+    struct StoredSession { juce::File file; juce::var data; };
+    std::map<juce::String, StoredSession> sessions;     // key = file name (sorted)
+    juce::String selectedSession;
+    std::atomic<int> sessionsVersion { 0 };             // bumped when the list is replaced from a saved state
+    juce::CriticalSection sessionsLock;
 
     //==============================================================================
     // Recording of the master output to WAV
@@ -174,6 +191,7 @@ private:
     void timerCallback() override;
 
     void rebuildBoxes (int count, const juce::Array<juce::var>* custom);
+    void applySessionSamples (const juce::var& session, const juce::File& sessionFile);
     void requestRestart()                               { restartRequested.store (true); }
 
     // Direct pointers to the parameter values (no string look-ups on hot paths).

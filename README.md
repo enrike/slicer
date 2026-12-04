@@ -69,8 +69,14 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
 * **Automatable parameters**: nodes (X/Y), region, pitch range, mutes, layers, reverse, invert pan, bounce, snap,
   box speed, master and play. Layer box positions are state (not parameters), because the automatic motion moves them.
 * Box motion runs on the audio thread, so it also works with the editor closed and when rendering offline.
-* The plugin state saves the session plus the paths of the loaded samples (they reload when the project is opened).
-* Sessions `.json` use the same schema (v2) as the web version: they can be swapped between the two.
+* Sessions `.json` use the same schema (v2) as the web version: they can be swapped between the two. The native
+  version adds `samples` (paths of the loaded files) and `activeSample`, which the web version ignores. Applying a
+  session reloads its samples (unless they are already loaded) and looks for moved files next to the session file.
+* The session list and the current session are saved with the plugin state (DAW project) and with the standalone
+  app, so they are still there when it is reopened. "reset to default" (Session section) restores the default state
+  but keeps the samples and the list.
+* The standalone "Options" menu only has the audio/MIDI settings (custom `Source/StandaloneApp.cpp`); saving,
+  loading and resetting is done in the Session section.
 * Stopping does a 30 ms fade-out (the web version cuts dry).
 * In the standalone app, the engine badge (running/suspended) opens the audio device settings.
 * The standalone window has a maximise button (JUCE only shows minimise and close by default).

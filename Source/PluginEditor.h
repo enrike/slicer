@@ -62,6 +62,7 @@ private:
     void saveSession();
     void importSession();
     void selectSession (int index);
+    void resetToDefault();
     void rebuildSessionList (const juce::String& selectKey);
     void chooseBackground (juce::Component& anchor);
     void onEngineBadgeClicked();
@@ -96,11 +97,10 @@ private:
     juce::Rectangle<int> windowRestoreBounds;     // size to go back to when un-maximising
 
     std::unique_ptr<juce::FileChooser> chooser;
-    std::map<juce::String, juce::var> sessionStore;   // file name -> session object (sorted)
     juce::File lastDirectory;
 
     double lastTickMs = 0, lastVuMs = 0, lastLabelsMs = 0;
-    int frame = 0, lastStatusSerial = -1, lastLayoutVersion = -1;
+    int frame = 0, lastStatusSerial = -1, lastLayoutVersion = -1, lastSessionsVersion = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SlicerAudioProcessorEditor)
 };

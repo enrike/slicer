@@ -38,8 +38,10 @@ lack of capacity: "Re-run failed jobs" fixes it.
 - `Source/PluginProcessor.*` — parameters, audio engine (WebAudio loop/pan semantics),
   box motion, sample library, sessions (JSON schema v2, compatible with the web app),
   WAV recording, plugin state.
-- `Source/PluginEditor.*` — top bar, keyboard, file choosers, sessions, standalone window
-  tweaks (maximise button).
+- `Source/PluginEditor.*` — top bar, keyboard, file choosers, sessions UI, standalone window
+  tweaks (maximise button, restore size).
+- `Source/StandaloneApp.cpp` — custom standalone app (JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP):
+  its Options menu only has Audio/MIDI settings; state save/load/reset lives in Session.
 - `Source/FieldComponent.*` — the 2D field (cached background/foreground images,
   signature-based redraw, playhead strips, animation fps throttle).
 - `Source/InspectorPanel.*`, `Source/Widgets.*`, `Source/UiKit.h`, `Source/HelpOverlay.*`.

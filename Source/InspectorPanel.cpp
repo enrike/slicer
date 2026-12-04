@@ -90,7 +90,7 @@ public:
                  &hLayers, &layersLbl, &layersCombo, &bounceBadge, &bounceSeg,
                  &hRandom, &rndWhite, &rndBlack, &rndGrey, &rndWhiteGrey, &rndBox, &rndAll,
                  &hNodes, &boxSpeedLbl, &boxSpeed, &boxSpeedVal,
-                 &hSettings, &sessionLbl, &sessionCombo, &saveBtn, &importBtn,
+                 &hSettings, &sessionLbl, &sessionCombo, &saveBtn, &importBtn, &resetBtn,
                  &pitchLbl, &pitchVal, &pitchRange, &pitchScaleL, &pitchScaleC, &pitchScaleR,
                  &snapToggle, &bgLbl, &bgSwatch, &bgHex, &animLbl, &animCombo, &guidesBtn })
             addAndMakeVisible (c);
@@ -228,7 +228,23 @@ public:
         };
         saveBtn.onClick   = [this] { if (actions.saveSession) actions.saveSession(); };
         importBtn.onClick = [this] { if (actions.importSession) actions.importSession(); };
-        saveBtn.setTooltip ("Save Slicer parameters to a JSON session file");
+        resetBtn.setTooltip ("Back to the default state (keeps the samples and the session list)");
+        resetBtn.onClick = [this]
+        {
+            if (! resetArmed)
+            {
+                resetArmed = true;
+                const int gen = ++resetGeneration;
+                resetBtn.setButtonText ("Sure?");
+                resetBtn.setStyle (StyledButton::armed());
+                juce::Component::SafePointer<Content> safe (this);
+                juce::Timer::callAfterDelay (3000, [safe, gen] { if (safe != nullptr && safe->resetGeneration == gen) safe->disarmReset(); });
+                return;
+            }
+            disarmReset();
+            if (actions.resetToDefault) actions.resetToDefault();
+        };
+        saveBtn.setTooltip ("Save the session (settings and loaded samples) to a JSON file");
         importBtn.setTooltip ("Import Slicer JSON session(s) - every .json in the chosen file's folder is listed");
 
         pitchLbl.setText ("Vertical Pitch Range");
@@ -270,6 +286,14 @@ public:
         };
 
         refresh();
+    }
+
+    void disarmReset()
+    {
+        resetArmed = false;
+        ++resetGeneration;
+        resetBtn.setButtonText ("reset to default");
+        resetBtn.setStyle (StyledButton::danger());
     }
 
     void disarm()
@@ -494,7 +518,10 @@ public:
             rightAlign (row, importBtn, 50);
             rightAlign (row, saveBtn, 40);
             place (sessionCombo, row);
-            y += rowH;
+            y += rowH + 4;
+            auto resetRow = juce::Rectangle<int> (x0, y, w, 20);
+            rightAlign (resetRow, resetBtn, 104, 0);
+            y += 20;
         }
         separator();
         {
@@ -557,8 +584,8 @@ public:
 private:
     SlicerAudioProcessor& proc;
     Actions actions;
-    bool updating = false, clearArmed = false;
-    int armGeneration = 0, lastLibraryVersion = -1;
+    bool updating = false, clearArmed = false, resetArmed = false;
+    int armGeneration = 0, resetGeneration = 0, lastLibraryVersion = -1;
     std::tuple<double, double, SampleData*> lastRegionSig { -1.0, -1.0, nullptr };
     std::pair<int, int> lastPitchSig { 999, 999 };
     std::vector<juce::Rectangle<int>> cards, swatches;
@@ -577,6 +604,7 @@ private:
     juce::ComboBox sampleCombo, layersCombo, sessionCombo;
     StyledButton loadBtn { "Load Sample(s)", StyledButton::dark(), 10.0f },
                  deleteAllBtn { "delete all samples", StyledButton::danger(), 10.0f },
+                 resetBtn { "reset to default", StyledButton::danger(), 10.0f },
                  rndWhite { "Rnd White", StyledButton::normal(), 10.0f, true },
                  rndBlack { "Rnd Black", StyledButton::normal(), 10.0f, true },
                  rndGrey { "Rnd Grey", StyledButton::normal(), 10.0f, true },
