@@ -2,13 +2,16 @@ name: Build
 
 # Every push / pull request builds Linux, macOS and Windows and uploads the binaries as
 # workflow artifacts. Pushing a tag that starts with "v" (e.g. v1.0) also publishes a
-# GitHub Release with one zip per platform.
+# GitHub Release with one zip per platform. Pushes that only touch documentation are
+# skipped (path filters do not apply to tags); "Run workflow" in Actions starts it by hand.
 
 on:
   push:
     branches: ["**"]
     tags: ["v*"]
+    paths-ignore: ["docs/**", "**.md"]
   pull_request:
+    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
 
 jobs:
