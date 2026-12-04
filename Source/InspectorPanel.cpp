@@ -90,7 +90,7 @@ public:
                  &hLayers, &layersLbl, &layersCombo, &bounceBadge, &bounceSeg,
                  &hRandom, &rndWhite, &rndBlack, &rndGrey, &rndWhiteGrey, &rndBox, &rndAll,
                  &hNodes, &boxSpeedLbl, &boxSpeed, &boxSpeedVal,
-                 &hSettings, &sessionLbl, &sessionCombo, &saveBtn, &importBtn, &resetBtn,
+                 &hSettings, &sessionLbl, &sessionCombo, &removeBtn, &saveBtn, &importBtn, &newBtn, &resetBtn,
                  &pitchLbl, &pitchVal, &pitchRange, &pitchScaleL, &pitchScaleC, &pitchScaleR,
                  &snapToggle, &bgLbl, &bgSwatch, &bgHex, &animLbl, &animCombo, &guidesBtn })
             addAndMakeVisible (c);
@@ -220,8 +220,8 @@ public:
 
         // ---- settings ----
         sessionLbl.setText ("Session");
-        sessionCombo.setTextWhenNoChoicesAvailable (u8 (SLICER_EMDASH " No sessions " SLICER_EMDASH));
-        sessionCombo.setTextWhenNothingSelected (u8 (SLICER_EMDASH " No sessions " SLICER_EMDASH));
+        sessionCombo.setTextWhenNoChoicesAvailable ("No sessions");
+        sessionCombo.setTextWhenNothingSelected ("No sessions");
         sessionCombo.onChange = [this]
         {
             if (! updating && actions.selectSession) actions.selectSession (sessionCombo.getSelectedItemIndex());
@@ -229,21 +229,16 @@ public:
         sessionCombo.onReselect = sessionCombo.onChange;   // picking the current session again reloads it
         saveBtn.onClick   = [this] { if (actions.saveSession) actions.saveSession(); };
         importBtn.onClick = [this] { if (actions.importSession) actions.importSession(); };
-        resetBtn.setTooltip ("Back to the default state (keeps the samples and the session list)");
-        resetBtn.onClick = [this]
+        resetBtn.setTooltip ("Back to the default settings (keeps the samples and the session list)");
+        resetBtn.onConfirm = [this] { if (actions.resetToDefault) actions.resetToDefault(); };
+        newBtn.setTooltip ("Start from scratch: removes the loaded samples and goes back to the default settings "
+                           "(saved sessions and the list are kept)");
+        newBtn.onConfirm = [this] { if (actions.newSession) actions.newSession(); };
+        removeBtn.setTooltip ("Remove the selected session from the list (its file is not deleted)");
+        removeBtn.onClick = [this]
         {
-            if (! resetArmed)
-            {
-                resetArmed = true;
-                const int gen = ++resetGeneration;
-                resetBtn.setButtonText ("Sure?");
-                resetBtn.setStyle (StyledButton::armed());
-                juce::Component::SafePointer<Content> safe (this);
-                juce::Timer::callAfterDelay (3000, [safe, gen] { if (safe != nullptr && safe->resetGeneration == gen) safe->disarmReset(); });
-                return;
-            }
-            disarmReset();
-            if (actions.resetToDefault) actions.resetToDefault();
+            if (actions.removeSession && sessionCombo.getSelectedItemIndex() >= 0)
+                actions.removeSession (sessionCombo.getSelectedItemIndex());
         };
         saveBtn.setTooltip ("Save the session (settings and loaded samples) to a JSON file");
         importBtn.setTooltip ("Import Slicer JSON session(s) - every .json in the chosen file's folder is listed");
@@ -289,14 +284,6 @@ public:
         refresh();
     }
 
-    void disarmReset()
-    {
-        resetArmed = false;
-        ++resetGeneration;
-        resetBtn.setButtonText ("reset to default");
-        resetBtn.setStyle (StyledButton::danger());
-    }
-
     void disarm()
     {
         clearArmed = false;
@@ -310,7 +297,10 @@ public:
         const juce::ScopedValueSetter<bool> svs (updating, true);
         sessionCombo.clear (juce::dontSendNotification);
         for (int i = 0; i < names.size(); ++i) sessionCombo.addItem (names[i], i + 1);
+        sessionCombo.setTextWhenNothingSelected (u8 (names.isEmpty() ? "No sessions"
+                                                                     : "None selected"));
         if (selectedIndex >= 0) sessionCombo.setSelectedItemIndex (selectedIndex, juce::dontSendNotification);
+        removeBtn.setEnabled (selectedIndex >= 0);
     }
 
     //==============================================================================
@@ -518,10 +508,12 @@ public:
             row.removeFromLeft (6);
             rightAlign (row, importBtn, 50);
             rightAlign (row, saveBtn, 40);
+            rightAlign (row, removeBtn, 22);
             place (sessionCombo, row);
             y += rowH + 4;
             auto resetRow = juce::Rectangle<int> (x0, y, w, 20);
             rightAlign (resetRow, resetBtn, 104, 0);
+            place (newBtn, resetRow.removeFromLeft (84));
             y += 20;
         }
         separator();
@@ -585,8 +577,8 @@ public:
 private:
     SlicerAudioProcessor& proc;
     Actions actions;
-    bool updating = false, clearArmed = false, resetArmed = false;
-    int armGeneration = 0, resetGeneration = 0, lastLibraryVersion = -1;
+    bool updating = false, clearArmed = false;
+    int armGeneration = 0, lastLibraryVersion = -1;
     std::tuple<double, double, SampleData*> lastRegionSig { -1.0, -1.0, nullptr };
     std::pair<int, int> lastPitchSig { 999, 999 };
     std::vector<juce::Rectangle<int>> cards, swatches;
@@ -606,7 +598,6 @@ private:
     ReselectComboBox sessionCombo;
     StyledButton loadBtn { "Load Sample(s)", StyledButton::dark(), 10.0f },
                  deleteAllBtn { "delete all samples", StyledButton::danger(), 10.0f },
-                 resetBtn { "reset to default", StyledButton::danger(), 10.0f },
                  rndWhite { "Rnd White", StyledButton::normal(), 10.0f, true },
                  rndBlack { "Rnd Black", StyledButton::normal(), 10.0f, true },
                  rndGrey { "Rnd Grey", StyledButton::normal(), 10.0f, true },
@@ -615,6 +606,9 @@ private:
                  rndAll { "Rnd All (Layers + Control)", StyledButton::dark(), 10.0f, true },
                  saveBtn { "Save", StyledButton::dark(), 10.0f }, importBtn { "Import", StyledButton::normal(), 10.0f },
                  guidesBtn { "Hide Guides (G)", StyledButton::normal(), 10.0f };
+    ConfirmButton resetBtn { "reset to default", StyledButton::danger(), 10.0f },
+                  newBtn { "new session", StyledButton::normal(), 10.0f };
+    StyledButton removeBtn { u8 (SLICER_TIMES), StyledButton::danger(), 12.0f };   // no confirmation: the file is kept
     StyledButton axisBtn[3][2] { { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } },
                                  { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } },
                                  { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } } };

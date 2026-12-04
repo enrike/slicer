@@ -29,9 +29,9 @@ class InspectorPanel : public juce::Component
 public:
     struct Actions
     {
-        std::function<void()> loadSamples, saveSession, importSession, resetToDefault;
+        std::function<void()> loadSamples, saveSession, importSession, resetToDefault, newSession;
         std::function<void (juce::Component& anchor)> chooseBackground;
-        std::function<void (int index)> selectSession;
+        std::function<void (int index)> selectSession, removeSession;
         std::function<void (const juce::String&)> status;
     };
 

@@ -63,6 +63,8 @@ private:
     void importSession();
     void selectSession (int index);
     void resetToDefault();
+    void newSession();
+    void removeSession (int index);
     void rebuildSessionList (const juce::String& selectKey);
     void chooseBackground (juce::Component& anchor);
     void onEngineBadgeClicked();

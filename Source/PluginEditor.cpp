@@ -106,8 +106,10 @@ SlicerAudioProcessorEditor::SlicerAudioProcessorEditor (SlicerAudioProcessor& p)
           [this] { saveSession(); },
           [this] { importSession(); },
           [this] { resetToDefault(); },
+          [this] { newSession(); },
           [this] (juce::Component& c) { chooseBackground (c); },
           [this] (int i) { selectSession (i); },
+          [this] (int i) { removeSession (i); },
           [this] (const juce::String& s) { status (s); } })
 {
     setLookAndFeel (&lnf);
@@ -593,7 +595,6 @@ void SlicerAudioProcessorEditor::rebuildSessionList (const juce::String& selectK
         if (key == selectKey) sel = i;
         ++i;
     }
-    if (sel < 0 && ! proc.sessions.empty()) sel = 0;
     sidePanel.setSessions (names, sel);
 }
 
@@ -614,6 +615,32 @@ void SlicerAudioProcessorEditor::selectSession (int index)
 {
     if (index < 0 || index >= (int) proc.sessions.size()) return;
     status (applyStoredSession (proc, std::next (proc.sessions.begin(), index)->first));
+}
+
+void SlicerAudioProcessorEditor::newSession()
+{
+    proc.clearLibrary();
+    proc.resetToDefaults();
+    {
+        const juce::ScopedLock sl (proc.sessionsLock);
+        proc.selectedSession = {};
+    }
+    rebuildSessionList ({});
+    status ("New session: no samples, default settings");
+}
+
+void SlicerAudioProcessorEditor::removeSession (int index)
+{
+    juce::String key;
+    {
+        const juce::ScopedLock sl (proc.sessionsLock);
+        if (index < 0 || index >= (int) proc.sessions.size()) return;
+        key = std::next (proc.sessions.begin(), index)->first;
+        proc.sessions.erase (key);
+        if (proc.selectedSession == key) proc.selectedSession = {};
+    }
+    rebuildSessionList (proc.selectedSession);
+    status ("Removed " + key.upToLastOccurrenceOf (".json", false, true) + " from the list (the file is kept)");
 }
 
 void SlicerAudioProcessorEditor::resetToDefault()
