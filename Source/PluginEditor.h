@@ -91,6 +91,7 @@ private:
     InspectorPanel sidePanel;
     HelpOverlay help;
     bool panelVisible = true;
+    bool maximiseButtonRequested = false;
 
     std::unique_ptr<juce::FileChooser> chooser;
     std::map<juce::String, juce::var> sessionStore;   // file name -> session object (sorted)
