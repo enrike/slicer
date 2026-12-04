@@ -293,6 +293,12 @@ void SlicerAudioProcessorEditor::resized()
 //==============================================================================
 void SlicerAudioProcessorEditor::timerCallback()
 {
+    // Standalone: remember the window size while it is not maximised (see parentHierarchyChanged).
+    if (maximiseButtonRequested && ! windowMaximised)
+        if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
+            if (! window->isFullScreen())
+                windowRestoreBounds = window->getBounds();
+
     const double now = juce::Time::getMillisecondCounterHiRes();
     const double dt = lastTickMs > 0 ? std::min (0.1, (now - lastTickMs) / 1000.0) : 1.0 / 60.0;
     lastTickMs = now;
@@ -375,10 +381,35 @@ void SlicerAudioProcessorEditor::parentHierarchyChanged()
     maximiseButtonRequested = true;
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SlicerAudioProcessorEditor> (this)]
     {
-        if (safe != nullptr)
-            if (auto* window = safe->findParentComponentOfClass<juce::DocumentWindow>())
-                if (window->getMaximiseButton() == nullptr)
-                    window->setTitleBarButtonsRequired (juce::DocumentWindow::allButtons, false);
+        if (safe == nullptr)
+            return;
+        auto* window = safe->findParentComponentOfClass<juce::DocumentWindow>();
+        if (window == nullptr)
+            return;
+        if (window->getMaximiseButton() == nullptr)
+            window->setTitleBarButtonsRequired (juce::DocumentWindow::allButtons, false);
+
+        // Restoring relies on our own record instead of the window's full-screen flag, which some
+        // window managers / JUCE versions reset. onClick runs after JUCE's maximiseButtonPressed.
+        // (Also re-wired when "Reset to default state" creates a new editor.)
+        if (auto* button = window->getMaximiseButton())
+            button->onClick = [safe]
+            {
+                if (safe == nullptr)
+                    return;
+                auto* win = safe->findParentComponentOfClass<juce::DocumentWindow>();
+                if (win == nullptr)
+                    return;
+                if (! safe->windowMaximised)
+                {
+                    safe->windowMaximised = true;
+                    return;
+                }
+                safe->windowMaximised = false;
+                win->setFullScreen (false);
+                if (! safe->windowRestoreBounds.isEmpty())
+                    win->setBounds (safe->windowRestoreBounds);
+            };
     });
 }
 

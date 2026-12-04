@@ -92,6 +92,8 @@ private:
     HelpOverlay help;
     bool panelVisible = true;
     bool maximiseButtonRequested = false;
+    bool windowMaximised = false;                 // our own record: the window manager may lose JUCE's
+    juce::Rectangle<int> windowRestoreBounds;     // size to go back to when un-maximising
 
     std::unique_ptr<juce::FileChooser> chooser;
     std::map<juce::String, juce::var> sessionStore;   // file name -> session object (sorted)
