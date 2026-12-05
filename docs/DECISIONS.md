@@ -1,0 +1,48 @@
+# Decisions log (draft for the shared ixi JUCE app guide)
+
+Running list of design / behaviour / workflow decisions agreed with the user while building
+Slicer (and Lauki). At the end it becomes a guide for future ixi apps, so they all look and
+behave the same. Add a line whenever something new is decided.
+
+## Workflow
+- Answer in Spanish. Build + test + commit locally after each change; push only when the user
+  says so ("sube"). Work on a branch, the user merges via PR. Tags `v*` only when asked.
+- After a UI change, show a screenshot crop. When a CI build to test finishes, give the
+  per-platform artifact download links and the run page.
+- Changes that affect both apps are passed to the other app's session with exact specs.
+
+## Project / CI
+- JUCE 8.0.12 via CMake (FetchContent, `-DJUCE_DIR` override). Standalone + VST3 + LV2 (+ AU).
+- GPL-3.0-or-later. GitHub Actions: Linux / macOS (universal) / Windows, tests on Linux,
+  Release on `v*` tags, docs-only changes skipped. Actions on Node 24 versions.
+- README: short description of the program + screenshot (`docs/screenshot.png`).
+
+## Standalone window
+- Maximise button (setTitleBarButtonsRequired via callAsync, or the window opens at its
+  minimum size). Restore after un-maximise tracked by the app (KDE did not restore).
+- Options menu only has "Audio/MIDI Settings..." (custom standalone app,
+  JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP). Save/load/reset state lives in Session.
+- The app reopens with the state it was closed with (settings file).
+
+## Look
+- No bold text in the side panel. ixi logo (white + orange, no grey frame) next to the site
+  link; no square before the app name.
+- Destructive actions: danger style, click twice ("Sure?", armed style, 3 s) — ConfirmButton.
+
+## Sessions
+- JSON with `"app"`, settings, `samples` [{path, name}] and `activeSample`. Sessions of
+  another app are refused. Suggested name `<app>-<sample>-<date>.json`.
+- Samples: absolute path, else looked for by name next to the session file; missing ones are
+  reported. Same files already loaded → no reload.
+- The list and the selected session are saved in the plugin/app state.
+- Layout: row 1 `Session [combo][×][Save][Import]`; row 2 `[new session] ... [reset to default]`
+  (sizes in the Slicer InspectorPanel). Combo texts "No sessions" / "None selected".
+- Picking the current session again reloads it. × removes it from the list (file kept, no
+  confirmation), enabled whenever a session is selected. Import: multi-select, only the
+  chosen files. new session = no samples + defaults; reset = defaults, keeps samples.
+- Switching sessions never starts or stops playback (new samples load while the old one
+  plays, then the library is swapped).
+
+## Pitfalls already hit
+- `if (auto* a = juce::JSON::parse (...).getArray())` dangles: keep the var in a local.
+- A plain ComboBox does not fire when the selected item is picked again.
