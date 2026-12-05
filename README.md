@@ -1,13 +1,14 @@
 # Slicer (JUCE / C++)
 
 **Slicer** is a sample-slicing instrument by [ixi audio](https://www.ixi-audio.net): it cuts one
-audio file into up to eight looping slices that play at the same time, and lets you shape them by moving
+audio file into one to eight looping slices that play at the same time, and lets you shape them by moving
 things around on a 2D field instead of editing numbers. Out of a single sound it builds evolving rhythmic
 loops, granular-like textures and drones, and it is meant to be played live.
 
+![Slicer](docs/screenshot.png)
+
 It is a new version of an ixi audio classic. Slicer started as a Python / OpenGL
-desktop app ([slicer-python](https://github.com/enrike/slicer-python)) and later became a web app; this is
-a native rewrite in C++ with [JUCE](https://juce.com), so it now runs as a standalone app and as a VST3 /
+desktop app ([slicer-python](https://github.com/enrike/slicer-python)); this is a native rewrite in C++ with [JUCE](https://juce.com), so it now runs as a standalone app and as a VST3 /
 LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 
 ### How it works
@@ -24,12 +25,10 @@ LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 - **Region, Reverse, Invert Pan** limit the slices to part of the sample, play them backwards or swap the
   stereo image.
 - **Sessions** store the whole state, samples included, and you can switch between them while playing
-  without stopping the sound. Sessions are JSON files compatible with the web version.
+  without stopping the sound.
 - **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings are automatable parameters.
 
 Press **Help** in the app for the full description of every control.
-
-![Slicer](docs/screenshot.png)
 
 | Platform | Formats |
 |----------|---------|
