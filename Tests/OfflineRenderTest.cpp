@@ -21,6 +21,7 @@
 // Headless checks for the Slicer engine. Run: SlicerTest <output-dir>
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include "Widgets.h"
 #include <sys/resource.h>
 #include <thread>
 
@@ -289,6 +290,109 @@ int main (int argc, char** argv)
     waitFor ([&] { return proc3->getActiveSample() != nullptr && ! proc3->isLoadingSamples(); });
     check (proc3->getActiveSample() != nullptr && proc3->getActiveSample()->file == wavFile, "plugin state reloads the sample library");
     check (std::abs (proc3->getParam ("node0x") - 0.123f) < 1e-4f, "plugin state restores parameters");
+
+    {   // Sessions carry the loaded samples
+        const auto snap = proc->snapshotSession();
+        const auto* smp = snap["samples"].getArray();
+        check (smp != nullptr && smp->size() == 1 && (*smp)[0]["path"].toString() == wavFile.getFullPathName()
+                   && (int) snap["activeSample"] == 0, "session lists the loaded samples");
+
+        auto fresh = std::make_unique<SlicerAudioProcessor>();
+        check (fresh->applySession (snap), "session with samples applies");
+        waitFor ([&] { return fresh->getActiveSample() != nullptr && ! fresh->isLoadingSamples(); });
+        check (fresh->getActiveSample() != nullptr && fresh->getActiveSample()->file == wavFile, "session reloads its samples");
+
+        const int libVersion = fresh->libraryVersion.load();
+        fresh->applySession (snap);
+        check (fresh->libraryVersion.load() == libVersion && ! fresh->isLoadingSamples(),
+               "same samples already loaded -> no reload (instant switching)");
+
+        // Session moved to another folder together with its sample: found by name
+        auto moved = outDir.getChildFile ("moved");
+        moved.createDirectory();
+        wavFile.copyFileTo (moved.getChildFile (wavFile.getFileName()));
+        auto relocated = juce::JSON::parse (juce::JSON::toString (snap));
+        (*relocated["samples"].getArray())[0].getDynamicObject()->setProperty ("path", "/no/such/dir/" + wavFile.getFileName());
+        auto other = std::make_unique<SlicerAudioProcessor>();
+        other->applySession (relocated, moved.getChildFile ("s.json"));
+        waitFor ([&] { return other->getActiveSample() != nullptr && ! other->isLoadingSamples(); });
+        check (other->getActiveSample() != nullptr && other->getActiveSample()->file == moved.getChildFile (wavFile.getFileName())
+                   && other->lastMissingSamples.isEmpty(), "missing sample found next to the session file");
+
+        // Switching to a session with other samples keeps playing (or stopped): the old sample
+        // plays on while the new ones load, then the library is swapped in one go.
+        {
+            auto movedSnap = juce::JSON::parse (juce::JSON::toString (snap));
+            (*movedSnap["samples"].getArray())[0].getDynamicObject()->setProperty (
+                "path", moved.getChildFile (wavFile.getFileName()).getFullPathName());
+            fresh->setParam ("play", 1.0f);
+            fresh->applySession (movedSnap);
+            const bool oldStillActive = fresh->getActiveSample() != nullptr && fresh->getActiveSample()->file == wavFile;
+            waitFor ([&] { return ! fresh->isLoadingSamples(); });
+            check (fresh->isPlaying() && oldStillActive && fresh->getLibrary().size() == 1
+                       && fresh->getActiveSample() != nullptr
+                       && fresh->getActiveSample()->file == moved.getChildFile (wavFile.getFileName()),
+                   "switching session while playing keeps playing");
+            fresh->setParam ("play", 0.0f);
+            fresh->applySession (snap);
+            waitFor ([&] { return ! fresh->isLoadingSamples(); });
+            check (! fresh->isPlaying() && fresh->getActiveSample() != nullptr && fresh->getActiveSample()->file == wavFile,
+                   "switching session while stopped stays stopped");
+        }
+
+        (*relocated["samples"].getArray())[0].getDynamicObject()->setProperty ("name", "gone.wav");
+        auto none = std::make_unique<SlicerAudioProcessor>();
+        none->applySession (relocated, outDir.getChildFile ("elsewhere/s.json"));
+        check (none->lastMissingSamples.size() == 1 && none->lastMissingSamples[0] == "gone.wav" && none->getLibrary().isEmpty(),
+               "missing samples are reported, nothing loaded");
+
+        // The session list is saved with the plugin / app state
+        {
+            const juce::ScopedLock sl (proc->sessionsLock);
+            proc->sessions["a.json"] = { outDir.getChildFile ("a.json"), snap };
+            proc->sessions["b.json"] = { outDir.getChildFile ("b.json"), juce::JSON::parse (webSession) };
+            proc->selectedSession = "b.json";
+        }
+        juce::MemoryBlock st;
+        proc->getStateInformation (st);
+        auto restored = std::make_unique<SlicerAudioProcessor>();
+        const int sv = restored->sessionsVersion.load();
+        restored->setStateInformation (st.getData(), (int) st.getSize());
+        check (restored->sessions.size() == 2 && restored->selectedSession == "b.json"
+                   && restored->sessions["a.json"].file == outDir.getChildFile ("a.json")
+                   && SlicerAudioProcessor::isSessionObject (restored->sessions["b.json"].data)
+                   && restored->sessionsVersion.load() != sv, "session list survives save / restore of the state");
+        waitFor ([&] { return ! restored->isLoadingSamples(); });
+        {
+            auto otherApp = juce::JSON::parse (webSession);
+            otherApp.getDynamicObject()->setProperty ("app", "Lauki");
+            check (! SlicerAudioProcessor::isSessionObject (otherApp) && ! restored->applySession (otherApp),
+                   "sessions of another app are refused");
+        }
+        {
+            // The session list: picking the current session again must reload it too.
+            ReselectComboBox combo;
+            combo.addItem ("a", 1); combo.addItem ("b", 2);
+            combo.setSelectedId (1, juce::dontSendNotification);
+            int changes = 0, reselects = 0;
+            combo.onChange   = [&] { ++changes; };
+            combo.onReselect = [&] { ++reselects; };
+            combo.itemChosen (1);   // same item
+            combo.itemChosen (0);   // dismissed
+            combo.itemChosen (2);   // another item
+            check (reselects == 1 && changes == 1 && combo.getSelectedId() == 2,
+                   "session list: choosing the current item again fires");
+        }
+
+        // Reset to default: parameters and view back to defaults, samples and session list kept
+        proc->resetToDefaults();
+        check (std::abs (proc->getParam ("node0x") - 0.5f) < 0.2f && proc->getParam ("node0x") != 0.123f
+                   && juce::roundToInt (proc->getParam ("pitchMax")) == 12 && ! proc->isMuted (1)
+                   && ! proc->ui.locks[1][0] && proc->ui.background == juce::Colour (0xffe5e7eb)
+                   && proc->getLayerCount() == 8, "reset to default restores parameters and view");
+        check (proc->getActiveSample() != nullptr && proc->sessions.size() == 2 && proc->isPlaying() == (proc->getParam ("play") > 0.5f),
+               "reset keeps samples and the session list");
+    }
 
     std::cout << "Editor" << std::endl;
     {

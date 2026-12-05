@@ -90,9 +90,9 @@ public:
                  &hLayers, &layersLbl, &layersCombo, &bounceBadge, &bounceSeg,
                  &hRandom, &rndWhite, &rndBlack, &rndGrey, &rndWhiteGrey, &rndBox, &rndAll,
                  &hNodes, &boxSpeedLbl, &boxSpeed, &boxSpeedVal,
-                 &hSettings, &sessionLbl, &sessionCombo, &saveBtn, &importBtn,
+                 &hSettings, &sessionLbl, &sessionCombo, &removeBtn, &saveBtn, &importBtn, &newBtn, &resetBtn,
                  &pitchLbl, &pitchVal, &pitchRange, &pitchScaleL, &pitchScaleC, &pitchScaleR,
-                 &snapToggle, &bgLbl, &bgSwatch, &bgHex, &animLbl, &animCombo, &guidesBtn })
+                 &snapToggle, &bgLbl, &bgSwatch, &bgHex, &guidesBtn })
             addAndMakeVisible (c);
 
         auto status = [this] (const juce::String& s) { if (actions.status) actions.status (s); };
@@ -220,16 +220,29 @@ public:
 
         // ---- settings ----
         sessionLbl.setText ("Session");
-        sessionCombo.setTextWhenNoChoicesAvailable (u8 (SLICER_EMDASH " No sessions " SLICER_EMDASH));
-        sessionCombo.setTextWhenNothingSelected (u8 (SLICER_EMDASH " No sessions " SLICER_EMDASH));
+        sessionCombo.setTextWhenNoChoicesAvailable ("No sessions");
+        sessionCombo.setTextWhenNothingSelected ("No sessions");
         sessionCombo.onChange = [this]
         {
+            removeBtn.setEnabled (sessionCombo.getSelectedItemIndex() >= 0);
             if (! updating && actions.selectSession) actions.selectSession (sessionCombo.getSelectedItemIndex());
         };
+        sessionCombo.onReselect = sessionCombo.onChange;   // picking the current session again reloads it
         saveBtn.onClick   = [this] { if (actions.saveSession) actions.saveSession(); };
         importBtn.onClick = [this] { if (actions.importSession) actions.importSession(); };
-        saveBtn.setTooltip ("Save Slicer parameters to a JSON session file");
-        importBtn.setTooltip ("Import Slicer JSON session(s) - every .json in the chosen file's folder is listed");
+        resetBtn.setTooltip ("Back to the default settings (keeps the samples and the session list)");
+        resetBtn.onConfirm = [this] { if (actions.resetToDefault) actions.resetToDefault(); };
+        newBtn.setTooltip ("Start from scratch: removes the loaded samples and goes back to the default settings "
+                           "(saved sessions and the list are kept)");
+        newBtn.onConfirm = [this] { if (actions.newSession) actions.newSession(); };
+        removeBtn.setTooltip ("Remove the selected session from the list (its file is not deleted)");
+        removeBtn.onClick = [this]
+        {
+            if (actions.removeSession && sessionCombo.getSelectedItemIndex() >= 0)
+                actions.removeSession (sessionCombo.getSelectedItemIndex());
+        };
+        saveBtn.setTooltip ("Save the session (settings and loaded samples) to a JSON file");
+        importBtn.setTooltip ("Import Slicer JSON session(s): select one or several files");
 
         pitchLbl.setText ("Vertical Pitch Range");
         pitchVal.setFont (mono (10.0f));
@@ -237,17 +250,6 @@ public:
         for (auto* l : { &pitchScaleL, &pitchScaleC, &pitchScaleR }) l->setFont (mono (9.0f));
         pitchScaleL.setText ("-36"); pitchScaleC.setText ("0 st"); pitchScaleR.setText ("+36");
 
-        animLbl.setText ("Animation");
-        animLbl.setTooltip ("Redraw rate of moving boxes, playheads and meters. Lower = less CPU. Dragging is always smooth.");
-        animLbl.setInterceptsMouseClicks (true, false);
-        for (int fps : { 15, 20, 30, 60 }) animCombo.addItem (juce::String (fps) + " fps", fps);
-        animCombo.setTooltip (animLbl.getTooltip());
-        animCombo.onChange = [this, status]
-        {
-            if (updating || animCombo.getSelectedId() <= 0) return;
-            proc.ui.animationFps = animCombo.getSelectedId();
-            status ("Animation: " + juce::String (proc.ui.animationFps) + " fps");
-        };
         snapToggle.setButtonText ("Snap to Grid");
         snapToggle.setWantsKeyboardFocus (false);
         snapToggle.onClick = [this, status]
@@ -285,7 +287,10 @@ public:
         const juce::ScopedValueSetter<bool> svs (updating, true);
         sessionCombo.clear (juce::dontSendNotification);
         for (int i = 0; i < names.size(); ++i) sessionCombo.addItem (names[i], i + 1);
+        sessionCombo.setTextWhenNothingSelected (u8 (names.isEmpty() ? "No sessions"
+                                                                     : "None selected"));
         if (selectedIndex >= 0) sessionCombo.setSelectedItemIndex (selectedIndex, juce::dontSendNotification);
+        removeBtn.setEnabled (selectedIndex >= 0);
     }
 
     //==============================================================================
@@ -358,8 +363,6 @@ public:
         if (std::make_pair (b, t) != lastPitchSig) { lastPitchSig = { b, t }; pitchRange.repaint(); }
 
         snapToggle.setToggleState (proc.getParam ("snap") > 0.5f, juce::dontSendNotification);
-        if (animCombo.getSelectedId() != proc.ui.animationFps)
-            animCombo.setSelectedId (proc.ui.animationFps, juce::dontSendNotification);
         if (bgSwatch.colour != proc.ui.background) { bgSwatch.colour = proc.ui.background; bgSwatch.repaint(); }
         bgHex.setText ("#" + proc.ui.background.toDisplayString (false).toLowerCase());
         guidesBtn.setButtonText (proc.ui.guides ? "Hide Guides (G)" : "Show Guides (G)");
@@ -493,8 +496,13 @@ public:
             row.removeFromLeft (6);
             rightAlign (row, importBtn, 50);
             rightAlign (row, saveBtn, 40);
+            rightAlign (row, removeBtn, 22);
             place (sessionCombo, row);
-            y += rowH;
+            y += rowH + 4;
+            auto resetRow = juce::Rectangle<int> (x0, y, w, 20);
+            rightAlign (resetRow, resetBtn, 104, 0);
+            place (newBtn, resetRow.removeFromLeft (84));
+            y += 20;
         }
         separator();
         {
@@ -516,10 +524,6 @@ public:
             rightAlign (row, bgSwatch, 28);
             rightAlign (row, bgLbl, bgLbl.getIdealWidth());
             place (snapToggle, row);
-            y += rowH + mt;
-            row = juce::Rectangle<int> (x0, y, w, rowH);
-            place (animLbl, row.removeFromLeft (animLbl.getIdealWidth()));
-            place (animCombo, row.removeFromRight (90));
             y += rowH;
         }
         separator();
@@ -572,9 +576,10 @@ private:
              layersLbl { lblFont() }, boxSpeedLbl { lblFont() }, boxSpeedVal { mono (10.0f), slate700, juce::Justification::centredRight },
              sessionLbl { lblFont() }, pitchLbl { lblFont() }, pitchVal { mono (10.0f), slate700, juce::Justification::centredRight },
              pitchScaleL { mono (9.0f), muted }, pitchScaleC { mono (9.0f), muted, juce::Justification::centred },
-             pitchScaleR { mono (9.0f), muted, juce::Justification::centredRight }, bgLbl { lblFont() }, bgHex, animLbl { lblFont() };
+             pitchScaleR { mono (9.0f), muted, juce::Justification::centredRight }, bgLbl { lblFont() }, bgHex;
     TextItem nodeText[3];
-    juce::ComboBox sampleCombo, layersCombo, sessionCombo;
+    juce::ComboBox sampleCombo, layersCombo;
+    ReselectComboBox sessionCombo;
     StyledButton loadBtn { "Load Sample(s)", StyledButton::dark(), 10.0f },
                  deleteAllBtn { "delete all samples", StyledButton::danger(), 10.0f },
                  rndWhite { "Rnd White", StyledButton::normal(), 10.0f, true },
@@ -585,6 +590,9 @@ private:
                  rndAll { "Rnd All (Layers + Control)", StyledButton::dark(), 10.0f, true },
                  saveBtn { "Save", StyledButton::dark(), 10.0f }, importBtn { "Import", StyledButton::normal(), 10.0f },
                  guidesBtn { "Hide Guides (G)", StyledButton::normal(), 10.0f };
+    ConfirmButton resetBtn { "reset to default", StyledButton::danger(), 10.0f },
+                  newBtn { "new session", StyledButton::normal(), 10.0f };
+    StyledButton removeBtn { u8 (SLICER_TIMES), StyledButton::danger(), 12.0f };   // no confirmation: the file is kept
     StyledButton axisBtn[3][2] { { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } },
                                  { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } },
                                  { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } } };
@@ -594,7 +602,6 @@ private:
     juce::Slider boxSpeed;
     juce::AudioProcessorValueTreeState::SliderAttachment boxSpeedAttachment;
     juce::ToggleButton snapToggle;
-    juce::ComboBox animCombo;
     ColourSwatch bgSwatch;
 };
 

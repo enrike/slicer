@@ -33,6 +33,7 @@ namespace ui
 #define SLICER_ELLIPSIS "\xe2\x80\xa6"
 #define SLICER_ENDASH   "\xe2\x80\x93"
 #define SLICER_EMDASH   "\xe2\x80\x94"
+#define SLICER_TIMES    "\xc3\x97"
 inline juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
 
 // ---- palette -----------------------------------------------------------------
@@ -155,6 +156,41 @@ private:
     bool useMono;
     float radius = 4.0f;
     std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> icon;
+};
+
+//==============================================================================
+/** A button for actions that lose something: the first click turns it into "Sure?"
+    for 3 seconds, a second click in that time runs onConfirm. */
+class ConfirmButton : public StyledButton, private juce::Timer
+{
+public:
+    ConfirmButton (const juce::String& buttonText, Style s, float cssFont)
+        : StyledButton (buttonText, s, cssFont), idleText (buttonText), idleStyle (s)
+    {
+        StyledButton::onClick = [this]
+        {
+            if (! armed) { armed = true; setButtonText ("Sure?"); setStyle (StyledButton::armed()); startTimer (3000); return; }
+            disarm();
+            if (onConfirm) onConfirm();
+        };
+    }
+
+    std::function<void()> onConfirm;
+
+    void disarm()
+    {
+        stopTimer();
+        armed = false;
+        setButtonText (idleText);
+        setStyle (idleStyle);
+    }
+
+private:
+    void timerCallback() override { disarm(); }
+
+    juce::String idleText;
+    Style idleStyle;
+    bool armed = false;
 };
 
 //==============================================================================

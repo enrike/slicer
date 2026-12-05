@@ -1,6 +1,34 @@
 # Slicer (JUCE / C++)
 
-Port of the old Slicer app (www.ixi-audio.net) to a native plugin and standalone app.
+**Slicer** is a sample-slicing instrument by [ixi audio](https://www.ixi-audio.net): it cuts one
+audio file into one to eight looping slices that play at the same time, and lets you shape them by moving
+things around on a 2D field instead of editing numbers. Out of a single sound it builds evolving rhythmic
+loops, granular-like textures and drones, and it is meant to be played live.
+
+![Slicer](docs/screenshot.png)
+
+It is a new version of an ixi audio classic. Slicer started as a Python / OpenGL
+desktop app ([slicer-python](https://github.com/enrike/slicer-python)); this is a native rewrite in C++ with [JUCE](https://juce.com), so it now runs as a standalone app and as a VST3 /
+LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
+
+### How it works
+
+- **Layers.** The field is split into 1 to 8 horizontal layers. Each one loops its own slice of the sample.
+- **Boxes.** Each layer has a coloured box: moving it left / right pans the layer, up / down sets its volume.
+  Boxes can also move by themselves (Box speed), bouncing or wrapping around at the edges, so the mix keeps
+  changing on its own.
+- **Control nodes.** Three nodes shape the slices of all the layers at once, through their position
+  relative to each box: **White** sets where each slice starts, **Black** how long it is, and **Grey** the
+  pitch (vertically) and how much it spreads between layers (horizontally).
+- **Random Loc** throws the nodes, the boxes or everything to random places; the X / Y locks keep chosen
+  axes still. Layers can be muted with a right-click (or double-click) or the keys 1-8.
+- **Region, Reverse, Invert Pan** limit the slices to part of the sample, play them backwards or swap the
+  stereo image.
+- **Sessions** store the whole state, samples included, and you can switch between them while playing
+  without stopping the sound.
+- **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings are automatable parameters.
+
+Press **Help** in the app for the full description of every control.
 
 | Platform | Formats |
 |----------|---------|
@@ -69,8 +97,22 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
 * **Automatable parameters**: nodes (X/Y), region, pitch range, mutes, layers, reverse, invert pan, bounce, snap,
   box speed, master and play. Layer box positions are state (not parameters), because the automatic motion moves them.
 * Box motion runs on the audio thread, so it also works with the editor closed and when rendering offline.
-* The plugin state saves the session plus the paths of the loaded samples (they reload when the project is opened).
-* Sessions `.json` use the same schema (v2) as the web version: they can be swapped between the two.
+* Sessions `.json` use the same schema (v2) as the web version: they can be swapped between the two. The native
+  version adds `samples` (paths of the loaded files) and `activeSample`, which the web version ignores. Applying a
+  session reloads its samples (unless they are already loaded) and looks for moved files next to the session file.
+  Switching sessions never starts or stops playback: while the new samples load the old one keeps playing, then
+  the library is swapped in one go.
+* The session list and the current session are saved with the plugin state (DAW project) and with the standalone
+  app, so they are still there when it is reopened. "reset to default" (Session section) restores the default state
+  but keeps the samples and the list.
+* Choosing the session that is already selected in the list reloads it (handy to go back to it after changing
+  things). Suggested file names start with `slicer-`, and sessions whose `"app"` is another app (e.g. Lauki) are
+  refused, so the two apps' sessions do not get mixed up.
+* "Import" adds the .json sessions you select (one or several) to the list.
+* The "x" next to the session list removes the selected session from the list (the file is not deleted), and
+  "new session" starts from scratch: it removes the loaded samples and goes back to the default settings.
+* The standalone "Options" menu only has the audio/MIDI settings (custom `Source/StandaloneApp.cpp`); saving,
+  loading and resetting is done in the Session section.
 * Stopping does a 30 ms fade-out (the web version cuts dry).
 * In the standalone app, the engine badge (running/suspended) opens the audio device settings.
 * The standalone window has a maximise button (JUCE only shows minimise and close by default).
