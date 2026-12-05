@@ -6,7 +6,8 @@ behave the same. Add a line whenever something new is decided.
 
 ## Workflow
 - Answer in Spanish. Build + test + commit locally after each change; push only when the user
-  says so ("sube"). Work on a branch, the user merges via PR. Tags `v*` only when asked.
+  says so ("sube"). Work on a branch; when the user says "mergea", Claude opens the PR and
+  merges it (never without being told). Tags `v*` only when asked.
 - After a UI change, show a screenshot crop. When a CI build to test finishes, give the
   per-platform artifact download links and the run page.
 - Changes that affect both apps are passed to the other app's session with exact specs.
