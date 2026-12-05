@@ -17,6 +17,8 @@ behave the same. Add a line whenever something new is decided.
 - GPL-3.0-or-later. GitHub Actions: work branches / PRs build Linux only; main, tags and manual
   runs build Linux / macOS (universal) / Windows (a `plan` job builds the matrix). Tests on Linux,
   Release on `v*` tags, docs-only changes skipped. Actions on Node 24 versions.
+- Linux binaries are built on `ubuntu-22.04` (glibc 2.35): they run on older distros than a
+  24.04 build would. Only the build job; the plan / release jobs stay on 24.04.
 - README: short description of the program + screenshot (`docs/screenshot.png`).
 
 ## Standalone window

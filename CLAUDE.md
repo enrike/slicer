@@ -54,7 +54,8 @@ snapshots. `SlicerTest <dir> --bench <boxSpeed> <fps>` measures CPU with a real 
 ## CI
 
 `.github/workflows/build.yml`: work branches and PRs build Linux only (the user tests the Linux
-standalone); `main`, `v*` tags and manual runs build the three platforms. After a merge, check
+standalone); `main`, `v*` tags and manual runs build the three platforms. Linux builds on
+`ubuntu-22.04` (older glibc, so the binaries also run on older distros; agreed with Lauki). After a merge, check
 that the `main` build passes on all three before any release. Documentation-only
 changes (`docs/**`, `**.md`) are skipped. It can be started by hand ("Run workflow"), and on
 a `v*` tag publishes the Release. macOS runners sometimes stay queued and get cancelled for
