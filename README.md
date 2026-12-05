@@ -1,12 +1,33 @@
 # Slicer (JUCE / C++)
 
-Port of the old Slicer app (www.ixi-audio.net) to a native plugin and standalone app.
+**Slicer** is a sample-slicing instrument by [ixi audio](https://www.ixi-audio.net): it cuts one
+audio file into up to eight looping slices that play at the same time, and lets you shape them by moving
+things around on a 2D field instead of editing numbers. Out of a single sound it builds evolving rhythmic
+loops, granular-like textures and drones, and it is meant to be played live.
 
-Slicer slices an audio sample across 1 to 8 horizontal layers on a 2D control field. Each layer has a
-coloured box: left / right sets its stereo pan and up / down its volume. Three control nodes shape the slices
-of all layers: White = start, Black = length, Grey = pitch (vertically) and pitch spread between layers
-(horizontally). The boxes can move by themselves (bounce or warp at the edges), and the whole state can be
-saved as sessions and switched live.
+It is a new version of an ixi audio classic. Slicer started some fifteen years ago as a Python / OpenGL
+desktop app ([slicer-python](https://github.com/enrike/slicer-python)) and later became a web app; this is
+a native rewrite in C++ with [JUCE](https://juce.com), so it now runs as a standalone app and as a VST3 /
+LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
+
+### How it works
+
+- **Layers.** The field is split into 1 to 8 horizontal layers. Each one loops its own slice of the sample.
+- **Boxes.** Each layer has a coloured box: moving it left / right pans the layer, up / down sets its volume.
+  Boxes can also move by themselves (Box speed), bouncing or wrapping around at the edges, so the mix keeps
+  changing on its own.
+- **Control nodes.** Three nodes shape the slices of all the layers at once, through their position
+  relative to each box: **White** sets where each slice starts, **Black** how long it is, and **Grey** the
+  pitch (vertically) and how much it spreads between layers (horizontally).
+- **Random Loc** throws the nodes, the boxes or everything to random places; the X / Y locks keep chosen
+  axes still. Layers can be muted with a right-click (or double-click) or the keys 1-8.
+- **Region, Reverse, Invert Pan** limit the slices to part of the sample, play them backwards or swap the
+  stereo image.
+- **Sessions** store the whole state, samples included, and you can switch between them while playing
+  without stopping the sound. Sessions are JSON files compatible with the web version.
+- **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings are automatable parameters.
+
+Press **Help** in the app for the full description of every control.
 
 ![Slicer](docs/screenshot.png)
 
