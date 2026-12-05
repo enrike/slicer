@@ -8,7 +8,9 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
 - **Build and test locally after every change, and commit — but do NOT push to GitHub until
   the user asks** ("sube", "quiero probarlo", "push"…). Changes are batched so the
   3-platform CI (Linux / Windows / macOS, ~20 min) runs once per batch.
-- Never push to `main` directly: work on a branch; the user merges.
+- Never push to `main` directly: work on a branch. When the user has tested a build and says to
+  merge ("mergea"…), open the pull request and merge it with `gh`; never merge without being
+  told. Then update local `main` and start the next branch from it.
 - Tags `v*` publish a GitHub Release (one zip per platform). Only create one when asked.
 - The user writes in Spanish; answer in Spanish.
 - After a UI change, show a screenshot crop of the affected area.
