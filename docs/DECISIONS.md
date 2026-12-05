@@ -14,7 +14,8 @@ behave the same. Add a line whenever something new is decided.
 
 ## Project / CI
 - JUCE 8.0.12 via CMake (FetchContent, `-DJUCE_DIR` override). Standalone + VST3 + LV2 (+ AU).
-- GPL-3.0-or-later. GitHub Actions: Linux / macOS (universal) / Windows, tests on Linux,
+- GPL-3.0-or-later. GitHub Actions: work branches / PRs build Linux only; main, tags and manual
+  runs build Linux / macOS (universal) / Windows (a `plan` job builds the matrix). Tests on Linux,
   Release on `v*` tags, docs-only changes skipped. Actions on Node 24 versions.
 - README: short description of the program + screenshot (`docs/screenshot.png`).
 
