@@ -12,6 +12,9 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
 - Tags `v*` publish a GitHub Release (one zip per platform). Only create one when asked.
 - The user writes in Spanish; answer in Spanish.
 - After a UI change, show a screenshot crop of the affected area.
+- When a CI build the user should test finishes, give the download links: one per platform
+  (`https://github.com/enrike/slicer/actions/runs/<run>/artifacts/<id>`, from
+  `gh api repos/enrike/slicer/actions/runs/<run>/artifacts`) and the run page.
 
 ## Build & test
 
