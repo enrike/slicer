@@ -212,6 +212,7 @@ private:
         double pos = 0.0;
         double rate = 1.0, gain = 0.0, pan = 0.0;
         int jump = 0;                                  // relocation fade counter (2*F .. 0), 0 = idle
+        int outside = 0;                               // samples spent outside its loop
     };
     std::array<Voice, slicer::kMaxLayers> voices;
 
