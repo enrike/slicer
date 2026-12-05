@@ -66,15 +66,17 @@ cmake -S . -B build -DSLICER_BUILD_TESTS=ON && cmake --build build --target Slic
 
 ## Building on GitHub (Windows / macOS / Linux)
 
-`.github/workflows/build.yml` builds the three platforms on every push (tab **Actions**;
-the binaries are under **Artifacts** of each run). The Linux job also runs the tests.
+`.github/workflows/build.yml` (tab **Actions**; the binaries are under **Artifacts** of each
+run) builds Linux only for work branches and pull requests, and the three platforms for `main`,
+`v*` tags and manual runs ("Run workflow"). The Linux job also runs the tests.
 
 To publish a **Release** with one zip per platform (Standalone, VST3, LV2 and AU on macOS,
-plus `LICENSE` and this README), push a tag that starts with `v`:
+plus `LICENSE` and this README), create a tag `vX.Y.Z` on `main` (equal to the version in
+`CMakeLists.txt`), either on the web ("Draft a new release") or from a terminal:
 
 ```bash
-git tag v1.0
-git push origin v1.0
+git tag v0.2.1 origin/main
+git push origin v0.2.1
 ```
 
 The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <file>`

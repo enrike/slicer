@@ -26,7 +26,7 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
   certificate yet): first launch needs right-click → Open or removing the quarantine.
 - The user writes in Spanish; answer in Spanish.
 - After a UI change, show a screenshot crop of the affected area.
-- When a CI build the user should test finishes, give the download links: one per platform
+- When a CI build the user should test finishes, give the download links: one per platform built
   (`https://github.com/enrike/slicer/actions/runs/<run>/artifacts/<id>`, from
   `gh api repos/enrike/slicer/actions/runs/<run>/artifacts`) and the run page.
 
@@ -53,8 +53,10 @@ snapshots. `SlicerTest <dir> --bench <boxSpeed> <fps>` measures CPU with a real 
 
 ## CI
 
-`.github/workflows/build.yml`: builds the three platforms on push / PR (documentation-only
-changes — `docs/**`, `**.md` — are skipped), can be started by hand ("Run workflow"), and on
+`.github/workflows/build.yml`: work branches and PRs build Linux only (the user tests the Linux
+standalone); `main`, `v*` tags and manual runs build the three platforms. After a merge, check
+that the `main` build passes on all three before any release. Documentation-only
+changes (`docs/**`, `**.md`) are skipped. It can be started by hand ("Run workflow"), and on
 a `v*` tag publishes the Release. macOS runners sometimes stay queued and get cancelled for
 lack of capacity: "Re-run failed jobs" fixes it.
 

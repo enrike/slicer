@@ -1,7 +1,7 @@
 name: Build
 
-# Every push / pull request builds Linux, macOS and Windows and uploads the binaries as
-# workflow artifacts. Pushing a tag that starts with "v" (e.g. v1.0) also publishes a
+# Pushes to work branches and pull requests build Linux only; main, v* tags and manual runs
+# build Linux, macOS and Windows. The binaries are uploaded as workflow artifacts. Pushing a tag that starts with "v" (e.g. v1.0) also publishes a
 # GitHub Release with one zip per platform. Pushes that only touch documentation are
 # skipped (path filters do not apply to tags); "Run workflow" in Actions starts it by hand.
 
@@ -15,14 +15,31 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Work branches and pull requests build Linux only (the user tests the Linux standalone);
+  # main, v* tags and manual runs build the three platforms. The matrix is built here because
+  # a fixed `include` cannot be filtered (an include that matches nothing becomes a new entry).
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        shell: bash
+        run: |
+          linux='{"name":"Linux","os":"ubuntu-24.04"}'
+          macos='{"name":"macOS","os":"macos-latest"}'
+          windows='{"name":"Windows","os":"windows-2022"}'
+          if [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/tags/* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "matrix={\"include\":[$linux,$macos,$windows]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix={\"include\":[$linux]}" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { name: Linux,   os: ubuntu-24.04 }
-          - { name: macOS,   os: macos-latest }
-          - { name: Windows, os: windows-2022 }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
