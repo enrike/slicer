@@ -97,6 +97,9 @@ private:
 } // namespace
 
 //==============================================================================
+/** The version shown next to the name: the project version (CMakeLists.txt), as in the release tag. */
+static juce::String versionLabel() { return "v" + juce::String (JucePlugin_VersionString); }
+
 SlicerAudioProcessorEditor::SlicerAudioProcessorEditor (SlicerAudioProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       masterAttachment (p.apvts, "masterDb", masterSlider),
@@ -192,7 +195,7 @@ void SlicerAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("Slicer", juce::Rectangle<float> (tx, t.getY(), 80, t.getHeight()), juce::Justification::centredLeft);
     const float tw = textWidth (sans (14.0f, true), "Slicer");
     g.setFont (sans (11.0f)); g.setColour (muted);
-    g.drawText ("v.25th", juce::Rectangle<float> (tx + tw + 5, t.getY() + 1, 60, t.getHeight()), juce::Justification::centredLeft);
+    g.drawText (versionLabel(), juce::Rectangle<float> (tx + tw + 5, t.getY() + 1, 60, t.getHeight()), juce::Justification::centredLeft);
 
     // ixi logo (next to the site link, as in the web version)
     if (ixiLogo.isValid() && ! logoArea.isEmpty())
@@ -265,7 +268,7 @@ void SlicerAudioProcessorEditor::resized()
     takeRight (playBtn, 78);
 
     // left side: title + link (+ hints when there is room)
-    const float titleW = textWidth (sans (14.0f, true), "Slicer") + 5 + textWidth (sans (11.0f), "v.25th") + 2;
+    const float titleW = textWidth (sans (14.0f, true), "Slicer") + 5 + textWidth (sans (11.0f), versionLabel()) + 2;
     titleArea = top.removeFromLeft ((int) titleW);
     top.removeFromLeft (8);
     const int linkW = (int) textWidth (sans (11.0f), "www.ixi-audio.net") + 4;

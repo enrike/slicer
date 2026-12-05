@@ -19,9 +19,10 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
 - Releases: only when the user asks, from `main`. A `v*` tag builds the three platforms and the
   workflow publishes the Release "Slicer vX.Y.Z" with `Slicer-vX.Y.Z-<Platform>.zip`. This
   session cannot push tags nor create/edit releases (403): the user creates the tag from their
-  computer (`git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`); marking
-  a release as pre-release is also done by the user on the web. Creating the release by hand on
-  the web would make the workflow's `gh release create` fail. macOS builds are unsigned (no
+  computer (`git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`) or on the
+  web ("Draft a new release", new tag on `main`, publish): if the release already exists the
+  workflow only uploads the zips. Marking a release as pre-release is also done by the user on
+  the web. The app shows "v" + the project version next to its name. macOS builds are unsigned (no
   certificate yet): first launch needs right-click → Open or removing the quarantine.
 - The user writes in Spanish; answer in Spanish.
 - After a UI change, show a screenshot crop of the affected area.
