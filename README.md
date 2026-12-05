@@ -5,7 +5,7 @@ audio file into up to eight looping slices that play at the same time, and lets 
 things around on a 2D field instead of editing numbers. Out of a single sound it builds evolving rhythmic
 loops, granular-like textures and drones, and it is meant to be played live.
 
-It is a new version of an ixi audio classic. Slicer started some fifteen years ago as a Python / OpenGL
+It is a new version of an ixi audio classic. Slicer started as a Python / OpenGL
 desktop app ([slicer-python](https://github.com/enrike/slicer-python)) and later became a web app; this is
 a native rewrite in C++ with [JUCE](https://juce.com), so it now runs as a standalone app and as a VST3 /
 LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
