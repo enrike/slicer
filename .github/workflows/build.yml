@@ -51,7 +51,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev \
             libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libfreetype-dev \
-            libfontconfig1-dev ninja-build xvfb zip
+            libfontconfig1-dev ninja-build xvfb openbox zip
 
       - name: Configure
         shell: bash
@@ -66,7 +66,11 @@ jobs:
 
       - name: Test (Linux)
         if: runner.os == 'Linux'
-        run: mkdir -p build/test-output && xvfb-run -a ./build/SlicerTest build/test-output
+        # A window manager, or JUCE desktop windows fail under Xvfb (BadAtom).
+        run: |
+          mkdir -p build/test-output build/host-output
+          xvfb-run -a sh -c 'openbox >/dev/null 2>&1 & sleep 1; ./build/SlicerTest build/test-output'
+          xvfb-run -a ./build/SlicerHostTest_artefacts/Release/SlicerHostTest build/Slicer_artefacts/Release build/host-output 25
 
       - name: Package
         shell: bash

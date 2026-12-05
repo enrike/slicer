@@ -23,6 +23,26 @@
 #include <JuceHeader.h>
 #include "SlicerModel.h"
 #include <map>
+#include <condition_variable>
+#include <thread>
+#include <mutex>
+
+//==============================================================================
+/** Locks the message thread from another thread, but gives up after timeoutMs: some hosts
+    (JUCE-based ones, for example) block their message thread while they ask a plugin for its
+    state from another thread, and waiting for it would hang both. */
+class TimedMessageLock
+{
+public:
+    explicit TimedMessageLock (int timeoutMs);
+    ~TimedMessageLock();
+    bool isLocked() const noexcept                      { return locked; }
+
+private:
+    juce::MessageManager::Lock lock;
+    bool locked = false;
+    JUCE_DECLARE_NON_COPYABLE (TimedMessageLock)
+};
 
 //==============================================================================
 /** An audio file decoded into memory, plus the overview peaks used for drawing. */
@@ -42,7 +62,8 @@ struct SampleData : public juce::ReferenceCountedObject
 //==============================================================================
 class SlicerAudioProcessor : public juce::AudioProcessor,
                              private juce::AudioProcessorValueTreeState::Listener,
-                             private juce::Timer
+                             private juce::Timer,
+                             private juce::AsyncUpdater
 {
 public:
     SlicerAudioProcessor();
@@ -72,6 +93,16 @@ public:
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
+
+    //==============================================================================
+    // Hosts may call the state functions and the destructor from their own thread (the LV2
+    // wrapper on Linux runs its own message thread), while our message thread keeps running
+    // timers and the editor on the same data. Those calls lock the message thread; if it does
+    // not answer in time, getState returns the last state built on the message thread and
+    // setState is applied there right after. Declared first, so the destructor's lock is
+    // released after every other member is gone.
+    std::unique_ptr<TimedMessageLock> destructionLock;
+    static std::unique_ptr<TimedMessageLock> lockMessageThreadIfNeeded();
 
     //==============================================================================
     // Parameters
@@ -191,6 +222,14 @@ public:
 private:
     void parameterChanged (const juce::String& parameterID, float newValue) override;
     void timerCallback() override;
+    void handleAsyncUpdate() override;                  // applies a deferred setState
+
+    void writeState (juce::MemoryBlock& destData);      // message thread (or locked)
+    void readState (const void* data, int sizeInBytes); // message thread (or locked)
+    void refreshStateCache();
+    juce::CriticalSection stateCacheLock;
+    juce::MemoryBlock stateCache, pendingState;         // under stateCacheLock
+    bool hasPendingState = false;                       // under stateCacheLock
 
     void rebuildBoxes (int count, const juce::Array<juce::var>* custom);
     void applySessionSamples (const juce::var& session, const juce::File& sessionFile);
@@ -229,7 +268,7 @@ private:
     // library ------------------------------------------------------------------
     mutable juce::CriticalSection libraryLock;
     juce::ReferenceCountedArray<SampleData> library;
-    juce::ReferenceCountedArray<SampleData> graveyard;    // released on the message thread only
+    juce::ReferenceCountedArray<SampleData> graveyard;    // under libraryLock; freed on the message thread
     SampleData::Ptr activeSample;
     int activeIndex = -1;
 

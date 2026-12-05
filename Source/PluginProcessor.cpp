@@ -112,11 +112,49 @@ SlicerAudioProcessor::SlicerAudioProcessor()
     rebuildBoxes (kMaxLayers, nullptr);
     regenerateLayerColours();
     writerThread.startThread();
+    refreshStateCache();
     startTimer (1000);
+}
+
+TimedMessageLock::TimedMessageLock (int timeoutMs)
+{
+    std::mutex m;
+    std::condition_variable cv;
+    bool finished = false;
+    std::thread watchdog ([&]
+    {
+        std::unique_lock<std::mutex> l (m);
+        if (! cv.wait_for (l, std::chrono::milliseconds (timeoutMs), [&] { return finished; }))
+            lock.abort();   // tryEnter() returns false
+    });
+    locked = lock.tryEnter();
+    {
+        const std::lock_guard<std::mutex> l (m);
+        finished = true;
+    }
+    cv.notify_one();
+    watchdog.join();
+}
+
+TimedMessageLock::~TimedMessageLock()
+{
+    if (locked)
+        lock.exit();
+}
+
+/** nullptr when this already is the message thread (nothing to lock). */
+std::unique_ptr<TimedMessageLock> SlicerAudioProcessor::lockMessageThreadIfNeeded()
+{
+    auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+    if (mm == nullptr || mm->isThisTheMessageThread() || mm->currentThreadHasLockedMessageManager())
+        return {};
+    return std::make_unique<TimedMessageLock> (200);
 }
 
 SlicerAudioProcessor::~SlicerAudioProcessor()
 {
+    destructionLock = lockMessageThreadIfNeeded();   // held until the last member is destroyed
+    cancelPendingUpdate();
     stopTimer();
     apvts.removeParameterListener ("layers", this);
     loaderPool.removeAllJobs (true, 10000);
@@ -686,9 +724,37 @@ SampleData::Ptr SlicerAudioProcessor::getActiveSample() const
 void SlicerAudioProcessor::timerCallback()
 {
     // Free samples that nobody (including the audio thread) references any more.
-    for (int i = graveyard.size(); --i >= 0;)
-        if (graveyard.getObjectPointerUnchecked (i)->getReferenceCount() == 1)
-            graveyard.remove (i);
+    juce::ReferenceCountedArray<SampleData> toFree;   // freed outside the lock
+    {
+        const juce::ScopedLock sl (libraryLock);         // the loader thread adds to it
+        for (int i = graveyard.size(); --i >= 0;)
+            if (graveyard.getObjectPointerUnchecked (i)->getReferenceCount() == 1)
+                toFree.add (graveyard.removeAndReturn (i));
+    }
+
+    refreshStateCache();
+}
+
+void SlicerAudioProcessor::refreshStateCache()
+{
+    juce::MemoryBlock mb;
+    writeState (mb);
+    const juce::ScopedLock sl (stateCacheLock);
+    stateCache = std::move (mb);
+}
+
+void SlicerAudioProcessor::handleAsyncUpdate()
+{
+    juce::MemoryBlock mb;
+    {
+        const juce::ScopedLock sl (stateCacheLock);
+        if (! hasPendingState) return;
+        mb = std::move (pendingState);
+        pendingState.reset();
+        hasPendingState = false;
+    }
+    readState (mb.getData(), (int) mb.getSize());
+    refreshStateCache();
 }
 
 //==============================================================================
@@ -996,6 +1062,23 @@ juce::File SlicerAudioProcessor::stopRecording()
 // Plugin state = session JSON + sample library file paths
 void SlicerAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
+    const auto mmLock = lockMessageThreadIfNeeded();
+    if (mmLock == nullptr || mmLock->isLocked())
+    {
+        {
+            // A setState that is still waiting for the message thread is the newest state.
+            const juce::ScopedLock sl (stateCacheLock);
+            if (hasPendingState) { destData = pendingState; return; }
+        }
+        writeState (destData);
+        return;
+    }
+    const juce::ScopedLock sl (stateCacheLock);
+    destData = hasPendingState ? pendingState : stateCache;
+}
+
+void SlicerAudioProcessor::writeState (juce::MemoryBlock& destData)
+{
     juce::ValueTree state ("SlicerState");
     state.setProperty ("version", 2, nullptr);
     state.setProperty ("session", juce::JSON::toString (snapshotSession(), true), nullptr);   // includes the samples
@@ -1027,6 +1110,28 @@ void SlicerAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 }
 
 void SlicerAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    const auto mmLock = lockMessageThreadIfNeeded();
+    if (mmLock == nullptr || mmLock->isLocked())
+    {
+        {
+            const juce::ScopedLock sl (stateCacheLock);
+            hasPendingState = false;   // this one is newer
+            pendingState.reset();
+        }
+        readState (data, sizeInBytes);
+        refreshStateCache();
+        return;
+    }
+    {
+        const juce::ScopedLock sl (stateCacheLock);
+        pendingState.replaceAll (data, (size_t) sizeInBytes);
+        hasPendingState = true;
+    }
+    triggerAsyncUpdate();
+}
+
+void SlicerAudioProcessor::readState (const void* data, int sizeInBytes)
 {
     auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr) return;

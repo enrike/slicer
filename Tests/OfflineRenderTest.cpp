@@ -443,6 +443,51 @@ int main (int argc, char** argv)
         ed.reset();
     }
 
+    // Last: it runs the message loop, which can only be done once per process.
+    std::cout << "Host thread" << std::endl;
+    {
+        // A host (the LV2 wrapper on Linux, many DAWs) calls setState / getState from its own
+        // thread while our message thread runs the editor and the timers on the same data.
+        juce::MemoryBlock stateA, stateB;
+        proc->setParam ("layers", 8.0f);
+        proc->getStateInformation (stateA);
+        proc->setParam ("layers", 3.0f);
+        proc->setParam ("play", 1.0f);
+        proc->getStateInformation (stateB);
+
+        std::unique_ptr<juce::AudioProcessorEditor> win (proc->createEditor());
+        win->setSize (1360, 800);
+        win->addToDesktop (0);
+        win->setVisible (true);
+
+        std::atomic<bool> done { false };
+        std::atomic<int> badStates { 0 };
+        std::thread host ([&]
+        {
+            juce::AudioBuffer<float> b (2, 256);
+            juce::MidiBuffer m;
+            for (int i = 0; i < 300; ++i)
+            {
+                const auto& st = (i % 2 == 0) ? stateA : stateB;
+                proc->setStateInformation (st.getData(), (int) st.getSize());
+                for (int k = 0; k < 4; ++k) proc->processBlock (b, m);
+                juce::MemoryBlock back;
+                proc->getStateInformation (back);
+                if (back.getSize() < 100) ++badStates;
+                juce::Thread::sleep (1);
+            }
+            done = true;
+            juce::MessageManager::callAsync ([] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+        });
+        juce::Timer::callAfterDelay (120000, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+        juce::MessageManager::getInstance()->runDispatchLoop();
+        host.join();
+        check (done.load(), "300 set/get state calls from a host thread while the editor runs");
+        check (badStates == 0, "the state always comes back");
+        check ((int) proc->getParam ("layers") == 3, "the last state set wins");
+        win.reset();
+    }
+
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : juce::String (failures) + " FAILURE(S)") << std::endl;
     return failures == 0 ? 0 : 1;
 }
