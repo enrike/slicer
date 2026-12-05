@@ -55,3 +55,9 @@ behave the same. Add a line whenever something new is decided.
 ## Playback
 - A playhead never stays outside its slice: when the slice moves away from it, it jumps into the
   slice after 40 ms (5 ms fade out / 5 ms fade in). Region does it at once on mouse-up.
+
+## Versions and releases
+- Tags `vX.Y.Z` (0.x.y until the app is finished), CMake project version = tag, release title
+  "<App> vX.Y.Z", zips `<App>-vX.Y.Z-<Platform>.zip`. The app shows "v<version>" next to its name
+  (it used to say "v.25th"). The user creates the tag (from the web or the terminal); the release
+  job creates the release or, if it exists, uploads the zips.

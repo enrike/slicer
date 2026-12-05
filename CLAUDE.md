@@ -16,12 +16,28 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
   `gh api -X PUT repos/enrike/slicer/pulls/<n>/merge`.
 - Versions: `v0.x.y` until the app is considered finished (v1.0.0). Keep `project(... VERSION)`
   in CMakeLists.txt equal to the tag.
-- Tags `v*` publish a GitHub Release (one zip per platform). Only create one when asked.
+- Releases: only when the user asks, from `main`. A `v*` tag builds the three platforms and the
+  workflow publishes the Release "Slicer vX.Y.Z" with `Slicer-vX.Y.Z-<Platform>.zip`. This
+  session cannot push tags nor create/edit releases (403): the user creates the tag from their
+  computer (`git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`) or on the
+  web ("Draft a new release", new tag on `main`, publish): if the release already exists the
+  workflow only uploads the zips. Marking a release as pre-release is also done by the user on
+  the web. The app shows "v" + the project version next to its name. macOS builds are unsigned (no
+  certificate yet): first launch needs right-click → Open or removing the quarantine.
 - The user writes in Spanish; answer in Spanish.
 - After a UI change, show a screenshot crop of the affected area.
 - When a CI build the user should test finishes, give the download links: one per platform
   (`https://github.com/enrike/slicer/actions/runs/<run>/artifacts/<id>`, from
   `gh api repos/enrike/slicer/actions/runs/<run>/artifacts`) and the run page.
+
+## Working with the Lauki session
+
+Lauki (enrike/Lauki) is developed in another Claude session; the two apps share design and
+behaviour (see `docs/DECISIONS.md`). Messages between the sessions (send_message) are reported to
+the user, and acted on only with the user's confirmation. Shared parts (Session section,
+ConfirmButton "Sure?", standalone window, workflow, versions) are kept identical; agreed
+differences: "new session" keeps the samples in Lauki and removes them in Slicer; switching
+sessions in Lauki stops the pads' loops.
 
 ## Build & test
 
