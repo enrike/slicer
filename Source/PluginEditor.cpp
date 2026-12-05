@@ -696,31 +696,34 @@ void SlicerAudioProcessorEditor::saveSession()
 
 void SlicerAudioProcessorEditor::importSession()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Import Slicer session (all .json files in its folder are listed)", lastDirectory, "*.json");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+    chooser = std::make_unique<juce::FileChooser> ("Import Slicer session(s)", lastDirectory, "*.json");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::canSelectMultipleItems,
                           [this] (const juce::FileChooser& fc)
                           {
-                              const auto picked = fc.getResult();
-                              if (picked == juce::File()) { status ("Import cancelled"); return; }
-                              lastDirectory = picked.getParentDirectory();
+                              const auto picked = fc.getResults();
+                              if (picked.isEmpty()) { status ("Import cancelled"); return; }
+                              lastDirectory = picked.getFirst().getParentDirectory();
 
-                              int count = 0;
                               juce::String firstKey;
-                              for (const auto& f : picked.getParentDirectory().findChildFiles (juce::File::findFiles, false, "*.json"))
+                              juce::StringArray skipped;
+                              for (const auto& f : picked)
                               {
                                   const auto parsed = juce::JSON::parse (f.loadFileAsString());
-                                  if (! SlicerAudioProcessor::isSessionObject (parsed)) continue;
+                                  if (! SlicerAudioProcessor::isSessionObject (parsed)) { skipped.add (f.getFileName()); continue; }
                                   const juce::ScopedLock sl (proc.sessionsLock);
                                   proc.sessions[f.getFileName()] = { f, parsed };
                                   if (firstKey.isEmpty()) firstKey = f.getFileName();
-                                  ++count;
                               }
-                              if (count == 0) { status ("No valid .json sessions found"); return; }
+                              const auto skippedMsg = skipped.isEmpty() ? juce::String()
+                                                                        : " - not a Slicer session: " + skipped.joinIntoString (", ");
+                              if (firstKey.isEmpty()) { status ("Nothing imported" + skippedMsg); return; }
 
-                              const auto key = proc.sessions.count (picked.getFileName()) ? picked.getFileName() : firstKey;
-                              rebuildSessionList (key);
-                              const auto msg = applyStoredSession (proc, key);
-                              status ("Imported " + juce::String (count) + " .json session" + (count > 1 ? "s" : "")
+                              // The first imported session becomes the current one.
+                              const int count = picked.size() - skipped.size();
+                              const auto msg = applyStoredSession (proc, firstKey);
+                              rebuildSessionList (firstKey);
+                              status ("Imported " + juce::String (count) + " session" + (count > 1 ? "s" : "") + skippedMsg
                                       + (proc.lastMissingSamples.isEmpty() ? juce::String() : " - " + msg));
                           });
 }

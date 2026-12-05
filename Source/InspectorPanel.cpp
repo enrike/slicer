@@ -224,6 +224,7 @@ public:
         sessionCombo.setTextWhenNothingSelected ("No sessions");
         sessionCombo.onChange = [this]
         {
+            removeBtn.setEnabled (sessionCombo.getSelectedItemIndex() >= 0);
             if (! updating && actions.selectSession) actions.selectSession (sessionCombo.getSelectedItemIndex());
         };
         sessionCombo.onReselect = sessionCombo.onChange;   // picking the current session again reloads it
@@ -241,7 +242,7 @@ public:
                 actions.removeSession (sessionCombo.getSelectedItemIndex());
         };
         saveBtn.setTooltip ("Save the session (settings and loaded samples) to a JSON file");
-        importBtn.setTooltip ("Import Slicer JSON session(s) - every .json in the chosen file's folder is listed");
+        importBtn.setTooltip ("Import Slicer JSON session(s): select one or several files");
 
         pitchLbl.setText ("Vertical Pitch Range");
         pitchVal.setFont (mono (10.0f));
