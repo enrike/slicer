@@ -231,6 +231,27 @@ int main (int argc, char** argv)
         proc->setParam ("clipStart", 0.0f);  proc->setParam ("clipEnd", 1.0f);
     }
 
+    {   // White node moved away from the playheads: they follow on their own, without a mouse-up
+        render (*proc, out, 50);
+        const float oldX = proc->getParam ("node0x");
+        proc->setParam ("node0x", 0.0f);
+        render (*proc, out, 20);
+        proc->setParam ("node0x", 0.9f);
+        render (*proc, out, 1);
+        bool before = false;
+        for (int i = 0; i < 3; ++i) before = before || proc->playheadFile[(size_t) i].load() < 0.6f;
+        render (*proc, out, 12);   // > 40 ms
+        bool inside = true;
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto s = slicer::computeSlice (proc->getModelParams(), i);
+            const float ph = proc->playheadFile[(size_t) i].load();
+            inside = inside && ph >= (float) s.st - 1e-3f && ph <= (float) (s.st + s.L) + 1e-3f;
+        }
+        check (before && inside, "playheads follow the slice when a control node moves");
+        proc->setParam ("node0x", oldX);
+    }
+
     proc->setParam ("boxSpeed", 1.0f);
     const float x0 = proc->boxes[1].x.load();
     render (*proc, out, 200);

@@ -436,6 +436,10 @@ void SlicerAudioProcessor::renderVoices (juce::AudioBuffer<float>& out, const Sa
     const double panSign = raw.invertPan->load() > 0.5f ? -1.0 : 1.0;
     const int numSamples = out.getNumSamples();
     const int jumpF = std::max (1, (int) (0.005 * sr));   // 5 ms out + 5 ms in
+    // A playhead left outside its loop (the slice moved: control node dragged, randomised,
+    // automated, session switched...) jumps into it once it has been out for this long. The
+    // short wait avoids a stream of jumps while a node is being dragged.
+    const int outsideHoldF = (int) (0.040 * sr);
 
     auto read = [N, reverse] (const float* d, double pos) -> float
     {
@@ -470,10 +474,20 @@ void SlicerAudioProcessor::renderVoices (juce::AudioBuffer<float>& out, const Sa
             v.rate = targetRate;
             v.pan  = targetPan;
             v.jump = 0;
+            v.outside = 0;
         }
-        else if (relocate && v.jump == 0 && (v.pos < ls || v.pos >= le))
+        else if (v.jump == 0 && (v.pos < ls || v.pos >= le))
         {
-            v.jump = 2 * jumpF;
+            v.outside += numSamples;
+            if (relocate || v.outside >= outsideHoldF)
+            {
+                v.jump = 2 * jumpF;
+                v.outside = 0;
+            }
+        }
+        else
+        {
+            v.outside = 0;
         }
 
         // Pan law (Web Audio StereoPannerNode) as a 2x2 matrix. The trig is evaluated only at

@@ -114,6 +114,9 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
 * The standalone "Options" menu only has the audio/MIDI settings (custom `Source/StandaloneApp.cpp`); saving,
   loading and resetting is done in the Session section.
 * Stopping does a 30 ms fade-out (the web version cuts dry).
+* When a slice moves away from its playhead (control node dragged, Random Loc, automation, session switch,
+  Region), the playhead jumps into the new slice after 40 ms with a 10 ms crossfade. In the web version it
+  kept playing outside the slice until it reached the slice's end.
 * In the standalone app, the engine badge (running/suspended) opens the audio device settings.
 * The standalone window has a maximise button (JUCE only shows minimise and close by default).
 * Ctrl+click on a layer = Cmd+click on macOS (Ctrl+click there is the right click).

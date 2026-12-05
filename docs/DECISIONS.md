@@ -51,3 +51,7 @@ behave the same. Add a line whenever something new is decided.
 ## Animation
 - Moving boxes, playheads and meters are redrawn at a fixed 15 fps (dragging at 60). No
   control in the UI and not stored in sessions.
+
+## Playback
+- A playhead never stays outside its slice: when the slice moves away from it, it jumps into the
+  slice after 40 ms (5 ms fade out / 5 ms fade in). Region does it at once on mouse-up.
