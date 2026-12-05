@@ -11,6 +11,11 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
 - Never push to `main` directly: work on a branch. When the user has tested a build and says to
   merge ("mergea"…), open the pull request and merge it with `gh`; never merge without being
   told. Then update local `main` and start the next branch from it.
+- From these sessions `gh pr ...` / `gh release ...` fail (GraphQL is blocked): use the REST API,
+  e.g. `gh api repos/enrike/slicer/pulls -f title=... -f head=<branch> -f base=main -f body=...`,
+  `gh api -X PUT repos/enrike/slicer/pulls/<n>/merge`.
+- Versions: `v0.x.y` until the app is considered finished (v1.0.0). Keep `project(... VERSION)`
+  in CMakeLists.txt equal to the tag.
 - Tags `v*` publish a GitHub Release (one zip per platform). Only create one when asked.
 - The user writes in Spanish; answer in Spanish.
 - After a UI change, show a screenshot crop of the affected area.
