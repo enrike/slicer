@@ -46,3 +46,7 @@ behave the same. Add a line whenever something new is decided.
 ## Pitfalls already hit
 - `if (auto* a = juce::JSON::parse (...).getArray())` dangles: keep the var in a local.
 - A plain ComboBox does not fire when the selected item is picked again.
+
+## Animation
+- Moving boxes, playheads and meters are redrawn at a fixed 15 fps (dragging at 60). No
+  control in the UI and not stored in sessions.

@@ -763,7 +763,6 @@ juce::var SlicerAudioProcessor::snapshotSession() const
     set (s, "bgColor", "#" + ui.background.toDisplayString (false).toLowerCase());
     set (s, "snapGrid", getParam ("snap") > 0.5f);
     set (s, "guides", ui.guides);
-    set (s, "animationFps", ui.animationFps);   // native-only key, ignored by the web version
 
     // native-only: the loaded samples (the web version can't reopen local files by path)
     juce::Array<var> samples;
@@ -854,7 +853,6 @@ bool SlicerAudioProcessor::applySession (const juce::var& o, const juce::File& s
             ui.background = juce::Colour ((juce::uint32) (0xff000000u | (juce::uint32) hex.getHexValue32()));
     }
     if (o["guides"].isBool()) ui.guides = (bool) o["guides"];
-    if (isNumber (o["animationFps"])) ui.animationFps = clampv ((int) (double) o["animationFps"], 5, 60);
 
     regenerateLayerColours();
     requestRestart();

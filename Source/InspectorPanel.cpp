@@ -92,7 +92,7 @@ public:
                  &hNodes, &boxSpeedLbl, &boxSpeed, &boxSpeedVal,
                  &hSettings, &sessionLbl, &sessionCombo, &removeBtn, &saveBtn, &importBtn, &newBtn, &resetBtn,
                  &pitchLbl, &pitchVal, &pitchRange, &pitchScaleL, &pitchScaleC, &pitchScaleR,
-                 &snapToggle, &bgLbl, &bgSwatch, &bgHex, &animLbl, &animCombo, &guidesBtn })
+                 &snapToggle, &bgLbl, &bgSwatch, &bgHex, &guidesBtn })
             addAndMakeVisible (c);
 
         auto status = [this] (const juce::String& s) { if (actions.status) actions.status (s); };
@@ -250,17 +250,6 @@ public:
         for (auto* l : { &pitchScaleL, &pitchScaleC, &pitchScaleR }) l->setFont (mono (9.0f));
         pitchScaleL.setText ("-36"); pitchScaleC.setText ("0 st"); pitchScaleR.setText ("+36");
 
-        animLbl.setText ("Animation");
-        animLbl.setTooltip ("Redraw rate of moving boxes, playheads and meters. Lower = less CPU. Dragging is always smooth.");
-        animLbl.setInterceptsMouseClicks (true, false);
-        for (int fps : { 15, 20, 30, 60 }) animCombo.addItem (juce::String (fps) + " fps", fps);
-        animCombo.setTooltip (animLbl.getTooltip());
-        animCombo.onChange = [this, status]
-        {
-            if (updating || animCombo.getSelectedId() <= 0) return;
-            proc.ui.animationFps = animCombo.getSelectedId();
-            status ("Animation: " + juce::String (proc.ui.animationFps) + " fps");
-        };
         snapToggle.setButtonText ("Snap to Grid");
         snapToggle.setWantsKeyboardFocus (false);
         snapToggle.onClick = [this, status]
@@ -374,8 +363,6 @@ public:
         if (std::make_pair (b, t) != lastPitchSig) { lastPitchSig = { b, t }; pitchRange.repaint(); }
 
         snapToggle.setToggleState (proc.getParam ("snap") > 0.5f, juce::dontSendNotification);
-        if (animCombo.getSelectedId() != proc.ui.animationFps)
-            animCombo.setSelectedId (proc.ui.animationFps, juce::dontSendNotification);
         if (bgSwatch.colour != proc.ui.background) { bgSwatch.colour = proc.ui.background; bgSwatch.repaint(); }
         bgHex.setText ("#" + proc.ui.background.toDisplayString (false).toLowerCase());
         guidesBtn.setButtonText (proc.ui.guides ? "Hide Guides (G)" : "Show Guides (G)");
@@ -537,10 +524,6 @@ public:
             rightAlign (row, bgSwatch, 28);
             rightAlign (row, bgLbl, bgLbl.getIdealWidth());
             place (snapToggle, row);
-            y += rowH + mt;
-            row = juce::Rectangle<int> (x0, y, w, rowH);
-            place (animLbl, row.removeFromLeft (animLbl.getIdealWidth()));
-            place (animCombo, row.removeFromRight (90));
             y += rowH;
         }
         separator();
@@ -593,7 +576,7 @@ private:
              layersLbl { lblFont() }, boxSpeedLbl { lblFont() }, boxSpeedVal { mono (10.0f), slate700, juce::Justification::centredRight },
              sessionLbl { lblFont() }, pitchLbl { lblFont() }, pitchVal { mono (10.0f), slate700, juce::Justification::centredRight },
              pitchScaleL { mono (9.0f), muted }, pitchScaleC { mono (9.0f), muted, juce::Justification::centred },
-             pitchScaleR { mono (9.0f), muted, juce::Justification::centredRight }, bgLbl { lblFont() }, bgHex, animLbl { lblFont() };
+             pitchScaleR { mono (9.0f), muted, juce::Justification::centredRight }, bgLbl { lblFont() }, bgHex;
     TextItem nodeText[3];
     juce::ComboBox sampleCombo, layersCombo;
     ReselectComboBox sessionCombo;
@@ -619,7 +602,6 @@ private:
     juce::Slider boxSpeed;
     juce::AudioProcessorValueTreeState::SliderAttachment boxSpeedAttachment;
     juce::ToggleButton snapToggle;
-    juce::ComboBox animCombo;
     ColourSwatch bgSwatch;
 };
 

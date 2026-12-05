@@ -124,7 +124,7 @@ public:
         bool locks[3][2] = { { false, false }, { false, false }, { false, false } };
         juce::Colour background { 0xffe5e7eb };
         bool guides = true;
-        int animationFps = 30;            // redraw rate of moving boxes / playheads (interaction stays at 60)
+        int animationFps = 15;            // redraw rate of moving boxes / playheads (interaction stays at 60); fixed, not in the UI
         std::vector<juce::Colour> layerColours;
     } ui;
 
