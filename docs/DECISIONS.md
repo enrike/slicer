@@ -13,7 +13,8 @@ behave the same. Add a line whenever something new is decided.
 - Changes that affect both apps are passed to the other app's session with exact specs.
 
 ## Project / CI
-- JUCE 8.0.12 via CMake (FetchContent, `-DJUCE_DIR` override). Standalone + VST3 + LV2 (+ AU).
+- JUCE 9.0.6 via CMake (FetchContent, `-DJUCE_DIR` override); it was 8.0.12 until v0.2.x. JUCE 9
+  needs `libxi-dev` (XInput2) on Linux; no source changes were needed in Slicer. Standalone + VST3 + LV2 (+ AU).
 - GPL-3.0-or-later. GitHub Actions: work branches / PRs build Linux only; main, tags and manual
   runs build Linux / macOS (universal) / Windows (a `plan` job builds the matrix). Tests on Linux,
   Release on `v*` tags, docs-only changes skipped. Actions on Node 24 versions.

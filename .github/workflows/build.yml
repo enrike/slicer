@@ -50,7 +50,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev \
-            libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libfreetype-dev \
+            libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libxrender-dev libxi-dev libfreetype-dev \
             libfontconfig1-dev ninja-build xvfb openbox zip
 
       - name: Configure
