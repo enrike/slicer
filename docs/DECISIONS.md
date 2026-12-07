@@ -78,3 +78,15 @@ behave the same. Add a line whenever something new is decided.
   "<App> vX.Y.Z", zips `<App>-vX.Y.Z-<Platform>.zip`. The app shows "v<version>" next to its name
   (it used to say "v.25th"). The user creates the tag (from the web or the terminal); the release
   job creates the release or, if it exists, uploads the zips.
+
+## Pitch grid
+- "Grid" selector (replaces "Snap to Grid"): Off / Cents / Scale / Harmonic, plus a Scale selector
+  with SonicPen's scales (same ids, names and steps; its "Free" is Grid Off). Only the Grey node
+  snaps; the boxes (layer volume) never do.
+- Scale: the root is the sample's own pitch (0 st). Every layer's pitch (base + i x spread) is
+  quantised to the nearest scale note, so all layers always play in the scale.
+- Harmonic: as SonicPen's "Harmonic series of the lowest note": harmonics h1, h2, h3... of the
+  bottom of the pitch range; every layer is quantised to the nearest one.
+- Cents: the old snap, Grey node only. Sessions: `pitchGrid` / `scale` (ids); `snapGrid` still
+  written (true = Cents) and read from web / older sessions.
+- The grid lines are drawn on the field with the guides (root / octaves stronger).

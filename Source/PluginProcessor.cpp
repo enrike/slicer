@@ -100,7 +100,8 @@ SlicerAudioProcessor::SlicerAudioProcessor()
     raw.play      = apvts.getRawParameterValue ("play");
     raw.reverse   = apvts.getRawParameterValue ("reverse");
     raw.bounce    = apvts.getRawParameterValue ("bounce");
-    raw.snap      = apvts.getRawParameterValue ("snap");
+    raw.pitchGrid = apvts.getRawParameterValue ("pitchGrid");
+    raw.scale     = apvts.getRawParameterValue ("scale");
     raw.boxSpeed  = apvts.getRawParameterValue ("boxSpeed");
     raw.masterDb  = apvts.getRawParameterValue ("masterDb");
     raw.invertPan = apvts.getRawParameterValue ("invertPan");
@@ -179,7 +180,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout SlicerAudioProcessor::create
     layout.add (std::make_unique<AudioParameterBool> (pid ("reverse"), "Reverse", false));
     layout.add (std::make_unique<AudioParameterBool> (pid ("invertPan"), "Invert Pan", false));
     layout.add (std::make_unique<AudioParameterBool> (pid ("bounce"), "Bounce (off = Warp)", true));
-    layout.add (std::make_unique<AudioParameterBool> (pid ("snap"), "Snap to Grid", false));
+    layout.add (std::make_unique<AudioParameterChoice> (pid ("pitchGrid"), "Pitch Grid",
+                                                        StringArray { "Off", "Cents", "Scale", "Harmonic" }, 0));
+    {
+        StringArray names;
+        for (const auto& sc : kScales) names.add (sc.name);
+        layout.add (std::make_unique<AudioParameterChoice> (pid ("scale"), "Scale", names, kDefaultScale));
+    }
     layout.add (std::make_unique<AudioParameterFloat> (pid ("boxSpeed"), "Box Speed", NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.0f));
     layout.add (std::make_unique<AudioParameterInt> (pid ("layers"), "Layers", kMinLayers, kMaxLayers, kMaxLayers));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("clipStart"), "Region Start", NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
@@ -242,6 +249,8 @@ ModelParams SlicerAudioProcessor::getModelParams() const
     mp.pitchB    = std::round (raw.pitchMin->load());
     mp.pitchT    = std::round (raw.pitchMax->load());
     mp.micro     = micro.load();
+    mp.grid      = (PitchGrid) clampv ((int) std::round (raw.pitchGrid->load()), 0, 3);
+    mp.scale     = clampv ((int) std::round (raw.scale->load()), 0, kNumScales - 1);
     return mp;
 }
 
@@ -265,10 +274,6 @@ void SlicerAudioProcessor::parameterChanged (const juce::String& id, float newVa
 void SlicerAudioProcessor::rebuildBoxes (int count, const juce::Array<juce::var>* custom)
 {
     juce::Random r;
-    const auto mp = getModelParams();
-    const bool snap = getParam ("snap") > 0.5f;
-    const double h = canvasHeight.load();
-
     for (int i = 0; i < kMaxLayers; ++i)
     {
         auto& b = boxes[(size_t) i];
@@ -279,8 +284,6 @@ void SlicerAudioProcessor::rebuildBoxes (int count, const juce::Array<juce::var>
                             : kInitBoxes[i].x;
         double y = hasCustom ? (isNumber (src["y"]) ? clampv ((double) src["y"], 0.0, 1.0) : 0.3 + 0.4 * r.nextDouble())
                              : (double) kInitBoxes[i].y;
-        y = snapNormYToCents (mp, y, h, snap);
-
         b.x.store (x);
         b.y.store ((float) y);
         b.vx.store (hasCustom && isNumber (src["vx"]) ? (float) (double) src["vx"] : rnd (r));
@@ -309,12 +312,10 @@ void SlicerAudioProcessor::toggleMute (int layer)
 void SlicerAudioProcessor::randomizeBoxes()
 {
     auto& r = juce::Random::getSystemRandom();
-    const auto mp = getModelParams();
-    const bool snap = getParam ("snap") > 0.5f;
     for (auto& b : boxes)
     {
         b.x.store (r.nextFloat());
-        b.y.store ((float) snapNormYToCents (mp, 0.15 + r.nextDouble() * 0.7, canvasHeight.load(), snap));
+        b.y.store ((float) (0.15 + r.nextDouble() * 0.7));
         b.vx.store (rnd (r));
         b.vy.store (rnd (r));
     }
@@ -329,7 +330,7 @@ bool SlicerAudioProcessor::randomizeControlNode (int node)
     {
         double ny = r.nextDouble();
         if (node == 2)
-            ny = snapNormYToCents (getModelParams(), ny, canvasHeight.load(), getParam ("snap") > 0.5f);
+            ny = snapGreyNodeY (getModelParams(), ny, canvasHeight.load());
         setParam (nodeYId (node), (float) ny);
         changed = true;
     }
@@ -345,13 +346,9 @@ void SlicerAudioProcessor::randomizeBoxVelocity (int layer)
 
 void SlicerAudioProcessor::applySnapToMovablePoints()
 {
-    if (getParam ("snap") < 0.5f) return;
     const auto mp = getModelParams();
-    const double h = canvasHeight.load();
-    for (auto& b : boxes)
-        b.y.store ((float) snapNormYToCents (mp, b.y.load(), h, true));
-    if (! ui.locks[2][1])
-        setParam (nodeYId (2), (float) snapNormYToCents (mp, mp.nodes[2].y, h, true));
+    if (mp.grid != PitchGrid::Off && ! ui.locks[2][1])
+        setParam (nodeYId (2), (float) snapGreyNodeY (mp, mp.nodes[2].y, canvasHeight.load()));
 }
 
 //==============================================================================
@@ -395,7 +392,6 @@ void SlicerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const bool playing  = isPlaying();
     const bool reverse  = raw.reverse->load() > 0.5f;
     const bool bounce   = raw.bounce->load() > 0.5f;
-    const bool snap     = raw.snap->load() > 0.5f;
 
     if (reverse != lastReverse) { lastReverse = reverse; restart = true; }
     if (playing && ! wasPlaying) restart = true;
@@ -407,14 +403,12 @@ void SlicerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     if (speed > 0.0f)
     {
         const double dt = std::min (0.1, numSamples / hostSampleRate);
-        const double h  = canvasHeight.load();
         for (int i = 0; i < layers; ++i)
         {
             auto& b = boxes[(size_t) i];
             float x = b.x.load(), y = b.y.load(), vx = b.vx.load(), vy = b.vy.load();
             stepAxis (x, vx, vx * speed * dt * 0.12, bounce);
             stepAxis (y, vy, vy * speed * dt * 0.12, bounce);
-            if (snap) y = (float) snapNormYToCents (mp, y, h, true);
             b.x.store (x); b.y.store (y); b.vx.store (vx); b.vy.store (vy);
         }
     }
@@ -840,7 +834,11 @@ juce::var SlicerAudioProcessor::snapshotSession() const
     set (s, "master", dbToGain (db));
     set (s, "masterDb", db);
     set (s, "bgColor", "#" + ui.background.toDisplayString (false).toLowerCase());
-    set (s, "snapGrid", getParam ("snap") > 0.5f);
+    const auto mpNow = getModelParams();
+    static const char* gridIds[] = { "off", "cents", "scale", "harmonic" };
+    set (s, "snapGrid", mpNow.grid == PitchGrid::Cents);          // the web app's cent snap
+    set (s, "pitchGrid", gridIds[(int) mpNow.grid]);              // native-only
+    set (s, "scale", kScales[mpNow.scale].id);
     set (s, "guides", ui.guides);
 
     // native-only: the loaded samples (the web version can't reopen local files by path)
@@ -917,7 +915,18 @@ bool SlicerAudioProcessor::applySession (const juce::var& o, const juce::File& s
     setBool ("reverse", "reverse");
     setBool ("invertPan", "invertPan");
     setBool ("bounce", "bounce");
-    setBool ("snapGrid", "snap");
+    {
+        static const char* gridIds[] = { "off", "cents", "scale", "harmonic" };
+        int grid = -1;
+        if (o["pitchGrid"].isString())
+            for (int g = 0; g < 4; ++g)
+                if (o["pitchGrid"].toString() == gridIds[g]) grid = g;
+        if (grid < 0 && o["snapGrid"].isBool()) grid = (bool) o["snapGrid"] ? 1 : 0;   // web / older sessions
+        if (grid >= 0) setParam ("pitchGrid", (float) grid);
+        if (o["scale"].isString())
+            for (int i = 0; i < kNumScales; ++i)
+                if (o["scale"].toString() == kScales[i].id) setParam ("scale", (float) i);
+    }
 
     if (isNumber (o["auto"]["box"])) setParam ("boxSpeed", (float) clampv ((double) o["auto"]["box"], 0.0, 1.0));
     if (isNumber (o["masterDb"]))     setParam ("masterDb", (float) clampv ((double) o["masterDb"], -60.0, 6.0));

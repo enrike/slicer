@@ -54,6 +54,7 @@ private:
     void muteAt (juce::Point<float>);
     void updateMarqueeSelection();
     juce::Colour layerColour (int i, float alpha = 1.0f) const;
+    void drawPitchGrid (juce::Graphics&, const slicer::ModelParams&, float W, float H);
     void drawReferenceMarks (juce::Graphics&, const slicer::ModelParams&, float W, float H);
     void drawHud (juce::Graphics&, const slicer::ModelParams&);
     void paintBackground (juce::Graphics&);
