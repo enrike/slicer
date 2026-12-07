@@ -22,6 +22,7 @@
 
 #include "PluginProcessor.h"
 #include "UiKit.h"
+#include "Toast.h"
 #include "Widgets.h"
 #include "FieldComponent.h"
 #include "InspectorPanel.h"
@@ -75,7 +76,7 @@ private:
 
     // top bar
     juce::HyperlinkButton siteLink { "www.ixi-audio.net", juce::URL ("https://www.ixi-audio.net") };
-    ui::TextItem statusLbl { ui::sans (11.0f), juce::Colour (0xff475569), juce::Justification::centredRight };
+    ui::Toast toast;   // messages (bottom right of the field), as in Lauki
     ui::StyledButton playBtn { "Play", ui::StyledButton::play() };
     ui::Badge engineBadge;
     VuMeter vu;

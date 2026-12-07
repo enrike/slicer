@@ -303,7 +303,7 @@ void SlicerAudioProcessor::toggleMute (int layer)
     if (layer < 0 || layer >= getLayerCount()) return;
     const bool m = ! isMuted (layer);
     setParam (muteId (layer), m ? 1.0f : 0.0f);
-    postStatus ("Layer " + juce::String (layer) + ": " + (m ? "muted" : "active"));
+    postStatus ("Layer " + juce::String (layer) + (m ? " muted." : " active."));
 }
 
 void SlicerAudioProcessor::randomizeBoxes()
@@ -602,12 +602,11 @@ void SlicerAudioProcessor::loadSampleFiles (const juce::Array<juce::File>& files
         for (int fi = 0; fi < files.size(); ++fi)
         {
             const auto& f = files.getReference (fi);
-            postStatus ("Loading " + f.getFileName() + juce::String::fromUTF8 ("\xe2\x80\xa6"));
+            postStatus ("Loading \"" + f.getFileName() + juce::String::fromUTF8 ("\"\xe2\x80\xa6"));
             std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (f));
             if (reader == nullptr || reader->lengthInSamples < 2 || reader->lengthInSamples > std::numeric_limits<int>::max())
             {
-                postStatus (juce::String::fromUTF8 ("Could not read \xe2\x80\x9c") + f.getFileName()
-                            + juce::String::fromUTF8 ("\xe2\x80\x9d. Try wav, aiff, flac, mp3 or ogg."));
+                postStatus ("Could not read \"" + f.getFileName() + "\". Try wav, aiff, flac, mp3 or ogg.");
                 continue;
             }
 
@@ -680,9 +679,9 @@ void SlicerAudioProcessor::activateSample (int index)
     ++libraryVersion;
 
     if (s != nullptr)
-        postStatus (s->name + juce::String::fromUTF8 (" \xc2\xb7 ") + juce::String (s->getDurationSeconds(), 1) + " s");
+        postStatus ("\"" + s->name + "\"" + juce::String::fromUTF8 (" \xc2\xb7 ") + juce::String (s->getDurationSeconds(), 1) + " s");
     else
-        postStatus ("No sample loaded");
+        postStatus ("No sample loaded.");
 }
 
 void SlicerAudioProcessor::clearLibrary()

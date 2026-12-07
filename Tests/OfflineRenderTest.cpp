@@ -22,6 +22,7 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "Widgets.h"
+#include "Toast.h"
 #include <sys/resource.h>
 #include <thread>
 
@@ -424,7 +425,13 @@ int main (int argc, char** argv)
         render (*proc, out, 30);
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditor());
         ed->setSize (1360, 800);
+        ui::Toast* toast = nullptr;
+        for (auto* c : ed->getChildren())
+            if ((toast = dynamic_cast<ui::Toast*> (c)) != nullptr) break;
         waitFor ([] { return false; }, 300);
+        check (toast != nullptr && ! toast->isVisible(), "no toast when the editor opens");
+        check (toast != nullptr && toast->getRight() <= 1360 - 290 - 16 + 1 && toast->getBottom() <= 800 - 16,
+               "toast placed at the bottom right of the field (" + (toast ? toast->getBounds().toString() : juce::String()) + ")");
         render (*proc, out, 5);
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto shot = outDir.getChildFile ("editor.png");
@@ -476,6 +483,8 @@ int main (int argc, char** argv)
                 if (back.getSize() < 100) ++badStates;
                 juce::Thread::sleep (1);
             }
+            proc->postStatus ("Session \"drums\" loaded. Missing: kick.wav.");
+            juce::Thread::sleep (400);   // the editor picks it up at its next tick
             done = true;
             juce::MessageManager::callAsync ([] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
         });
@@ -485,6 +494,19 @@ int main (int argc, char** argv)
         check (done.load(), "300 set/get state calls from a host thread while the editor runs");
         check (badStates == 0, "the state always comes back");
         check ((int) proc->getParam ("layers") == 3, "the last state set wins");
+        ui::Toast* toast = nullptr;
+        for (auto* c : win->getChildren())
+            if ((toast = dynamic_cast<ui::Toast*> (c)) != nullptr) break;
+        check (toast != nullptr && toast->isVisible() && toast->text == "Session \"drums\" loaded. Missing: kick.wav.",
+               "messages show as a toast (" + (toast ? toast->text : juce::String()) + ")");
+        if (toast != nullptr)
+        {
+            const auto shot = win->createComponentSnapshot (win->getLocalBounds(), true, 2.0f);
+            juce::File png = outDir.getChildFile ("toast.png");
+            png.deleteFile();
+            juce::FileOutputStream os (png);
+            juce::PNGImageFormat().writeImageToStream (shot, os);
+        }
         win.reset();
     }
 

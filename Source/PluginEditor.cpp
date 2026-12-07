@@ -116,6 +116,9 @@ SlicerAudioProcessorEditor::SlicerAudioProcessorEditor (SlicerAudioProcessor& p)
           [this] (const juce::String& s) { status (s); } })
 {
     setLookAndFeel (&lnf);
+    addChildComponent (toast);
+    toast.relayout = [this] { toast.placeIn (field.getBounds()); };
+    lastStatusSerial = proc.statusSerial.load();   // no toast for what happened before the editor opened
     juce::LookAndFeel::setDefaultLookAndFeel (&lnf);
 
     siteLink.setFont (sans (11.0f), false, juce::Justification::centredLeft);
@@ -132,7 +135,6 @@ SlicerAudioProcessorEditor::SlicerAudioProcessorEditor (SlicerAudioProcessor& p)
     peakL.setTooltip ("Click to reset L peak");
     peakR.setTooltip ("Click to reset R peak");
 
-    statusLbl.setInterceptsMouseClicks (true, false);
     volLbl.setText ("Vol");
     masterSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     masterSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -147,7 +149,7 @@ SlicerAudioProcessorEditor::SlicerAudioProcessorEditor (SlicerAudioProcessor& p)
     panelBtn.onClick = [this] { showPanel (! panelVisible); };
     panelBtn.setTooltip ("Show or hide right panel (C)");
 
-    for (auto* c : std::initializer_list<juce::Component*> { &siteLink, &statusLbl, &playBtn, &engineBadge, &vu, &peakL, &peakR,
+    for (auto* c : std::initializer_list<juce::Component*> { &siteLink, &playBtn, &engineBadge, &vu, &peakL, &peakR,
                                                              &volLbl, &masterSlider, &masterDbLbl, &recBtn, &helpBtn, &panelBtn,
                                                              &field, &sidePanel })
         addAndMakeVisible (c);
@@ -278,13 +280,11 @@ void SlicerAudioProcessorEditor::resized()
     logoArea = centred (top.removeFromLeft (logoW), 20);
     top.removeFromLeft (10);
 
-    const int statusW = std::min (190, std::max (0, top.getWidth()));
     const int hw = (int) hintsWidth();
-    if (top.getWidth() - statusW - 16 >= hw)
+    if (top.getWidth() - 16 >= hw)
         hintsArea = centred (top.removeFromLeft (hw), 18);
     else
         hintsArea = {};
-    statusLbl.setBounds (centred (top.removeFromRight (statusW), 18));
 
     // body
     if (panelVisible)
@@ -294,6 +294,7 @@ void SlicerAudioProcessorEditor::resized()
     }
     sidePanel.setVisible (panelVisible);
     field.setBounds (area);
+    if (toast.relayout) toast.relayout();
     help.setBounds (getLocalBounds());
 }
 
@@ -372,8 +373,8 @@ void SlicerAudioProcessorEditor::timerCallback()
         if (serial != lastStatusSerial)
         {
             lastStatusSerial = serial;
-            statusLbl.setText (proc.getStatus());
-            statusLbl.setTooltip (proc.getStatus());
+            toast.show (proc.getStatus());
+            toast.toFront (false);
         }
     }
 }
@@ -448,12 +449,12 @@ bool SlicerAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     }
     switch (ch)
     {
-        case 'r': proc.randomizeBoxes(); status ("Randomized layer nodes"); return true;
+        case 'r': proc.randomizeBoxes(); status ("Layers scrambled."); return true;
         case 'n':
         {
             bool any = false;
             for (int n = 0; n < 3; ++n) any = proc.randomizeControlNode (n) || any;
-            status (any ? "Randomized control nodes" : "Randomized control nodes (axes locked)");
+            status (any ? "Control nodes scrambled." : "Control nodes not moved: their axes are locked.");
             return true;
         }
         case 'a': proc.setParam ("boxSpeed", proc.getParam ("boxSpeed") > 0.0f ? 0.0f : 0.5f); return true;
@@ -466,14 +467,14 @@ bool SlicerAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
 
 void SlicerAudioProcessorEditor::togglePlay()
 {
-    if (proc.getActiveSample() == nullptr) { status ("Import a sample first"); return; }
+    if (proc.getActiveSample() == nullptr) { status ("Load a sample first."); return; }
     proc.setParam ("play", proc.isPlaying() ? 0.0f : 1.0f);
 }
 
 void SlicerAudioProcessorEditor::toggleGuides()
 {
     proc.ui.guides = ! proc.ui.guides;
-    status (proc.ui.guides ? "Pitch & cent reference marks shown" : "Pitch & cent reference marks hidden");
+    status (proc.ui.guides ? "Pitch reference marks shown." : "Pitch reference marks hidden.");
 }
 
 void SlicerAudioProcessorEditor::showPanel (bool v)
@@ -512,7 +513,7 @@ void SlicerAudioProcessorEditor::onEngineBadgeClicked()
             return;
         }
    #endif
-    status (proc.isPlaying() ? "Audio engine running" : "Audio engine is driven by the host");
+    status (proc.isPlaying() ? "Audio engine running." : "The audio engine is driven by the host.");
 }
 
 //==============================================================================
@@ -551,9 +552,9 @@ void SlicerAudioProcessorEditor::toggleRecording()
     if (! proc.isRecording())
     {
         if (proc.startRecording())
-            status (u8 ("Recording " SLICER_ARROW " ") + SlicerAudioProcessor::makeWavFileName (proc.getRecordingStartTime()));
+            status ("Recording to \"" + SlicerAudioProcessor::makeWavFileName (proc.getRecordingStartTime()) + "\".");
         else
-            status ("Could not start recording");
+            status ("Could not start recording.");
         return;
     }
 
@@ -562,7 +563,7 @@ void SlicerAudioProcessorEditor::toggleRecording()
     if (! tmp.existsAsFile() || tmp.getSize() <= 44)
     {
         tmp.deleteFile();
-        status ("No recorded audio captured");
+        status ("Nothing was recorded.");
         return;
     }
 
@@ -575,14 +576,14 @@ void SlicerAudioProcessorEditor::toggleRecording()
                               if (dest == juce::File())
                               {
                                   tmp.deleteFile();
-                                  status ("Recording discarded");
+                                  status ("Recording discarded.");
                                   return;
                               }
                               dest = dest.withFileExtension ("wav");
                               dest.deleteFile();
                               const bool ok = tmp.moveFileTo (dest) || (tmp.copyFileTo (dest) && tmp.deleteFile());
                               lastDirectory = dest.getParentDirectory();
-                              status (ok ? "Saved WAV: " + dest.getFileName() : juce::String ("Could not save WAV"));
+                              status (ok ? "Saved \"" + dest.getFileName() + "\"." : juce::String ("Could not save the WAV file."));
                           });
 }
 
@@ -606,11 +607,11 @@ static juce::String applyStoredSession (SlicerAudioProcessor& proc, const juce::
 {
     auto it = proc.sessions.find (key);
     if (it == proc.sessions.end() || ! proc.applySession (it->second.data, it->second.file))
-        return "Could not apply session " + key;
+        return "Could not apply session \"" + key.upToLastOccurrenceOf (".json", false, true) + "\".";
     proc.selectedSession = key;
-    auto msg = "Session: " + key.upToLastOccurrenceOf (".json", false, true);
+    auto msg = "Session \"" + key.upToLastOccurrenceOf (".json", false, true) + "\" loaded.";
     if (! proc.lastMissingSamples.isEmpty())
-        msg << " - sample(s) not found: " << proc.lastMissingSamples.joinIntoString (", ");
+        msg << " Missing: " << proc.lastMissingSamples.joinIntoString (", ") << ".";
     return msg;
 }
 
@@ -629,7 +630,7 @@ void SlicerAudioProcessorEditor::newSession()
         proc.selectedSession = {};
     }
     rebuildSessionList ({});
-    status ("New session: no samples, default settings");
+    status ("New session: no samples, default settings.");
 }
 
 void SlicerAudioProcessorEditor::removeSession (int index)
@@ -643,13 +644,13 @@ void SlicerAudioProcessorEditor::removeSession (int index)
         if (proc.selectedSession == key) proc.selectedSession = {};
     }
     rebuildSessionList (proc.selectedSession);
-    status ("Removed " + key.upToLastOccurrenceOf (".json", false, true) + " from the list (the file is kept)");
+    status ("Removed \"" + key.upToLastOccurrenceOf (".json", false, true) + "\" from the list (the file is kept).");
 }
 
 void SlicerAudioProcessorEditor::resetToDefault()
 {
     proc.resetToDefaults();
-    status ("Reset to default state");
+    status ("Back to the default settings.");
 }
 
 void SlicerAudioProcessorEditor::saveSession()
@@ -678,12 +679,12 @@ void SlicerAudioProcessorEditor::saveSession()
                           [this] (const juce::FileChooser& fc)
                           {
                               auto f = fc.getResult();
-                              if (f == juce::File()) { status ("Cancelled"); return; }
+                              if (f == juce::File()) return;
                               f = f.withFileExtension ("json");
                               const auto data = proc.snapshotSession();
                               if (! f.replaceWithText (juce::JSON::toString (data)))
                               {
-                                  status ("Could not write " + f.getFileName());
+                                  status ("Could not write \"" + f.getFileName() + "\".");
                                   return;
                               }
                               lastDirectory = f.getParentDirectory();
@@ -693,7 +694,7 @@ void SlicerAudioProcessorEditor::saveSession()
                                   proc.selectedSession = f.getFileName();
                               }
                               rebuildSessionList (f.getFileName());
-                              status ("Saved " + f.getFileName());
+                              status ("Saved \"" + f.getFileName() + "\".");
                           });
 }
 
@@ -705,7 +706,7 @@ void SlicerAudioProcessorEditor::importSession()
                           [this] (const juce::FileChooser& fc)
                           {
                               const auto picked = fc.getResults();
-                              if (picked.isEmpty()) { status ("Import cancelled"); return; }
+                              if (picked.isEmpty()) return;
                               lastDirectory = picked.getFirst().getParentDirectory();
 
                               juce::String firstKey;
@@ -719,15 +720,15 @@ void SlicerAudioProcessorEditor::importSession()
                                   if (firstKey.isEmpty()) firstKey = f.getFileName();
                               }
                               const auto skippedMsg = skipped.isEmpty() ? juce::String()
-                                                                        : " - not a Slicer session: " + skipped.joinIntoString (", ");
-                              if (firstKey.isEmpty()) { status ("Nothing imported" + skippedMsg); return; }
+                                                                        : " Not Slicer sessions: " + skipped.joinIntoString (", ") + ".";
+                              if (firstKey.isEmpty()) { status ("Nothing imported." + skippedMsg); return; }
 
                               // The first imported session becomes the current one.
                               const int count = picked.size() - skipped.size();
                               const auto msg = applyStoredSession (proc, firstKey);
                               rebuildSessionList (firstKey);
-                              status ("Imported " + juce::String (count) + " session" + (count > 1 ? "s" : "") + skippedMsg
-                                      + (proc.lastMissingSamples.isEmpty() ? juce::String() : " - " + msg));
+                              status ("Imported " + juce::String (count) + " session" + (count > 1 ? "s." : ".") + skippedMsg
+                                      + (proc.lastMissingSamples.isEmpty() ? juce::String() : " " + msg));
                           });
 }
 

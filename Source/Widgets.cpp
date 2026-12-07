@@ -301,7 +301,7 @@ void RegionComponent::mouseDoubleClick (const juce::MouseEvent& e)
     if (hitTestDrag (e.position) != Drag::band) return;
     proc.setParam ("clipStart", 0.0f);
     proc.setParam ("clipEnd", 1.0f);
-    if (onStatus) onStatus (u8 ("Region reset to full (0% " SLICER_ENDASH " 100%)"));
+    if (onStatus) onStatus (u8 ("Region reset to the whole sample (0% " SLICER_ENDASH " 100%)."));
     repaint();
 }
 
@@ -383,6 +383,6 @@ void PitchRangeComponent::mouseDoubleClick (const juce::MouseEvent&)
     proc.setParam ("pitchMin", -12.0f);
     proc.setParam ("pitchMax", 12.0f);
     proc.applySnapToMovablePoints();
-    if (onStatus) onStatus (u8 ("Pitch range reset: -12 " SLICER_ARROW " +12 st"));
+    if (onStatus) onStatus (u8 ("Pitch range reset: -12 " SLICER_ARROW " +12 st."));
     repaint();
 }

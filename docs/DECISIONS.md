@@ -30,6 +30,10 @@ behave the same. Add a line whenever something new is decided.
 - The app reopens with the state it was closed with (settings file).
 
 ## Look
+- Messages are toasts (bottom right of the main area, 16 px from the edges; dark #1e293b box,
+  radius 6, white 12 px bold text; 2.4 s then a 180 ms fade; a new one replaces the old one), no
+  status line. Short English sentences ending with a period, names in quotes, "·" as separator:
+  `Session "drums" loaded. Missing: kick.wav.` Same component as Lauki (guide templates/ui/Toast.h).
 - Randomising positions is called **Scramble** (section title); its buttons say only what they
   scramble ("White", "Layers (R)", "All (Layers + Control)"), no "Rnd" / "Random" prefix.
 - No bold text in the side panel. ixi logo (white + orange, no grey frame) next to the site

@@ -129,7 +129,7 @@ public:
             }
             disarm();
             proc.clearLibrary();
-            status ("Deleted " + juce::String (count) + " sample" + (count == 1 ? "" : "s"));
+            status ("Deleted " + juce::String (count) + " sample" + (count == 1 ? "." : "s."));
         };
 
         regionLbl.setText ("Region (Start / Len)");
@@ -141,13 +141,13 @@ public:
         revSeg.onChange = [this, status] (bool on)
         {
             proc.setParam ("reverse", on ? 1.0f : 0.0f);
-            status (on ? "Playback direction: REVERSE" : "Playback direction: FORWARD");
+            status (on ? "Playing in reverse." : "Playing forward.");
         };
         invLbl.setText ("Invert Pan");
         invSeg.onChange = [this, status] (bool on)
         {
             proc.setParam ("invertPan", on ? 1.0f : 0.0f);
-            status (on ? u8 ("Panning inverted (L \xe2\x86\x94 R)") : juce::String ("Panning normal"));
+            status (on ? u8 ("Panning inverted (L \xe2\x86\x94 R).") : juce::String ("Panning normal."));
         };
 
         // ---- layers & movement ----
@@ -158,31 +158,31 @@ public:
             const int n = layersCombo.getSelectedId();
             if (updating || n <= 0 || n == proc.getLayerCount()) return;
             proc.setParam ("layers", (float) n);
-            status (n == 1 ? juce::String ("Set to 1 layer (full vertical height)")
-                           : "Set to " + juce::String (n) + " layers (1/" + juce::String (n) + " height each)");
+            status (n == 1 ? juce::String ("1 layer (full height).")
+                           : juce::String (n) + " layers.");
         };
         bounceSeg.onChange = [this, status] (bool on)
         {
             proc.setParam ("bounce", on ? 1.0f : 0.0f);
-            status (on ? "Edge mode: BOUNCE (pong)" : "Edge mode: WARP (wrap around)");
+            status (on ? "Boxes bounce at the edges." : "Boxes wrap around at the edges.");
         };
 
         auto rndNodes = [this, status] (std::vector<int> nodes, juce::String label)
         {
             bool any = false;
             for (int n : nodes) any = proc.randomizeControlNode (n) || any;
-            status (any ? label : label + " (axes locked)");
+            status (any ? label + " scrambled." : label + " not moved: axes locked.");
         };
-        rndWhite.onClick     = [rndNodes] { rndNodes ({ 0 }, "Randomized White node"); };
-        rndBlack.onClick     = [rndNodes] { rndNodes ({ 1 }, "Randomized Black node"); };
-        rndGrey.onClick      = [rndNodes] { rndNodes ({ 2 }, "Randomized Grey node"); };
-        rndWhiteGrey.onClick = [rndNodes] { rndNodes ({ 0, 2 }, "Randomized White + Grey nodes"); };
-        rndBox.onClick       = [this, status] { proc.randomizeBoxes(); status ("Randomized layer nodes"); };
+        rndWhite.onClick     = [rndNodes] { rndNodes ({ 0 }, "White node"); };
+        rndBlack.onClick     = [rndNodes] { rndNodes ({ 1 }, "Black node"); };
+        rndGrey.onClick      = [rndNodes] { rndNodes ({ 2 }, "Grey node"); };
+        rndWhiteGrey.onClick = [rndNodes] { rndNodes ({ 0, 2 }, "White + Grey nodes"); };
+        rndBox.onClick       = [this, status] { proc.randomizeBoxes(); status ("Layers scrambled."); };
         rndAll.onClick       = [this, status]
         {
             proc.randomizeBoxes();
             for (int n = 0; n < 3; ++n) proc.randomizeControlNode (n);
-            status ("Randomized all nodes");
+            status ("Layers and control nodes scrambled.");
         };
         rndWhite.setTooltip ("Scramble the White node (Start)");
         rndBlack.setTooltip ("Scramble the Black node (Len)");
