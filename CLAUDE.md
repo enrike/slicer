@@ -61,7 +61,8 @@ there just after. To look for races, build with `-DCMAKE_CXX_FLAGS="-fsanitize=t
 
 `SlicerTest` runs the engine/model/session checks and writes `editor.png` / `help.png`
 snapshots. `SlicerTest <dir> --bench <boxSpeed> <fps>` measures CPU with a real window.
-`-DJUCE_DIR=<path>` uses a local JUCE checkout instead of FetchContent (JUCE 8.0.12).
+`-DJUCE_DIR=<path>` uses a local JUCE checkout instead of FetchContent (JUCE 9.0.6).
+On Linux JUCE 9 also needs `libxi-dev` (see the CI apt list).
 
 ## CI
 

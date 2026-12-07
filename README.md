@@ -39,7 +39,7 @@ Press **Help** in the app for the full description of every control.
 ## Building
 
 Requirements: CMake ≥ 3.22, a C++17 compiler (VS 2022, Xcode 14+, GCC 11+/Clang 14+).
-JUCE 8.0.12 is downloaded automatically. To use your own checkout: `-DJUCE_DIR=/path/to/JUCE`.
+JUCE 9.0.6 is downloaded automatically. To use your own checkout: `-DJUCE_DIR=/path/to/JUCE`.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
