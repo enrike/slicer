@@ -87,4 +87,5 @@ lack of capacity: "Re-run failed jobs" fixes it.
 - `Source/FieldComponent.*` — the 2D field (cached background/foreground images,
   signature-based redraw, playhead strips, animation fps throttle).
 - `Source/InspectorPanel.*`, `Source/Widgets.*`, `Source/UiKit.h`, `Source/HelpOverlay.*`.
+- `Source/Toast.h` — messages (`proc.postStatus`), same as the guide's templates/ui/Toast.h.
 - `Resources/ixi_logo.png` — embedded with `juce_add_binary_data`.
