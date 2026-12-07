@@ -28,6 +28,8 @@ behave the same. Add a line whenever something new is decided.
 - The app reopens with the state it was closed with (settings file).
 
 ## Look
+- Randomising positions is called **Scramble** (section title); its buttons say only what they
+  scramble ("White", "Layers (R)", "All (Layers + Control)"), no "Rnd" / "Random" prefix.
 - No bold text in the side panel. ixi logo (white + orange, no grey frame) next to the site
   link; no square before the app name.
 - Destructive actions: danger style, click twice ("Sure?", armed style, 3 s) — ConfirmButton.

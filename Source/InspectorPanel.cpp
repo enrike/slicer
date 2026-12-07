@@ -184,12 +184,12 @@ public:
             for (int n = 0; n < 3; ++n) proc.randomizeControlNode (n);
             status ("Randomized all nodes");
         };
-        rndWhite.setTooltip ("Randomize White node (Start)");
-        rndBlack.setTooltip ("Randomize Black node (Len)");
-        rndGrey.setTooltip ("Randomize Grey node (Rate)");
-        rndWhiteGrey.setTooltip ("Randomize White and Grey nodes together");
-        rndBox.setTooltip ("Shuffle slice boxes (R)");
-        rndAll.setTooltip ("Randomize layer nodes and all control nodes together");
+        rndWhite.setTooltip ("Scramble the White node (Start)");
+        rndBlack.setTooltip ("Scramble the Black node (Len)");
+        rndGrey.setTooltip ("Scramble the Grey node (Rate)");
+        rndWhiteGrey.setTooltip ("Scramble the White and Grey nodes together");
+        rndBox.setTooltip ("Scramble the layer boxes (R)");
+        rndAll.setTooltip ("Scramble the layer boxes and all control nodes together");
 
         const char* names[3] = { "White", "Black", "Grey" };
         for (int n = 0; n < 3; ++n)
@@ -568,7 +568,7 @@ private:
     std::vector<juce::Rectangle<int>> cards, swatches;
     std::vector<int> seps;
 
-    Heading hSamples { "Samples" }, hLayers { "Layers & Movement" }, hRandom { "Random Loc" },
+    Heading hSamples { "Samples" }, hLayers { "Layers & Movement" }, hRandom { "Scramble" },
             hNodes { "Control Nodes & Axis Lock" }, hSettings { "Settings" };
     Badge rateBadge, durBadge, revBadge, invBadge, bounceBadge;
     TextItem libraryCount, regionLbl { lblFont() }, inLbl { mono (9.0f), muted }, lenLbl { mono (9.0f), muted, juce::Justification::centred },
@@ -582,12 +582,12 @@ private:
     ReselectComboBox sessionCombo;
     StyledButton loadBtn { "Load Sample(s)", StyledButton::dark(), 10.0f },
                  deleteAllBtn { "delete all samples", StyledButton::danger(), 10.0f },
-                 rndWhite { "Rnd White", StyledButton::normal(), 10.0f, true },
-                 rndBlack { "Rnd Black", StyledButton::normal(), 10.0f, true },
-                 rndGrey { "Rnd Grey", StyledButton::normal(), 10.0f, true },
-                 rndWhiteGrey { "Rnd White+Grey", StyledButton::normal(), 10.0f, true },
-                 rndBox { "Rnd Layers (R)", StyledButton::normal(), 10.0f, true },
-                 rndAll { "Rnd All (Layers + Control)", StyledButton::dark(), 10.0f, true },
+                 rndWhite { "White", StyledButton::normal(), 10.0f, true },
+                 rndBlack { "Black", StyledButton::normal(), 10.0f, true },
+                 rndGrey { "Grey", StyledButton::normal(), 10.0f, true },
+                 rndWhiteGrey { "White+Grey", StyledButton::normal(), 10.0f, true },
+                 rndBox { "Layers (R)", StyledButton::normal(), 10.0f, true },
+                 rndAll { "All (Layers + Control)", StyledButton::dark(), 10.0f, true },
                  saveBtn { "Save", StyledButton::dark(), 10.0f }, importBtn { "Import", StyledButton::normal(), 10.0f },
                  guidesBtn { "Hide Guides (G)", StyledButton::normal(), 10.0f };
     ConfirmButton resetBtn { "reset to default", StyledButton::danger(), 10.0f },
