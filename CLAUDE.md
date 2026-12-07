@@ -44,8 +44,20 @@ sessions in Lauki stops the pads' loops.
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSLICER_BUILD_TESTS=ON
 cmake --build build --parallel
-mkdir -p build/test-output && xvfb-run -a ./build/SlicerTest build/test-output
+mkdir -p build/test-output && xvfb-run -a sh -c 'openbox & sleep 1; ./build/SlicerTest build/test-output'
+xvfb-run -a ./build/SlicerHostTest_artefacts/Release/SlicerHostTest build/Slicer_artefacts/Release build/host-output 25
 ```
+
+Desktop windows need a window manager under Xvfb (openbox), or JUCE fails with BadAtom.
+`SlicerHostTest` loads the built LV2 and VST3 like a DAW and calls them from a host thread
+(sample-rate changes, set/get state, audio, destruction); no editor (embedding fails under Xvfb).
+
+Threading: hosts may call get/setState and the destructor from their own thread. They lock the
+message thread with a 200 ms limit (`TimedMessageLock`): JUCE-based hosts block their message
+thread while asking for the state, so waiting forever would deadlock. If the lock fails, getState
+returns the state cached on the message thread (refreshed every second) and setState is applied
+there just after. To look for races, build with `-DCMAKE_CXX_FLAGS="-fsanitize=thread -O1"`
+(plus the linker flags) and run SlicerTest: the "Host thread" test should give no report.
 
 `SlicerTest` runs the engine/model/session checks and writes `editor.png` / `help.png`
 snapshots. `SlicerTest <dir> --bench <boxSpeed> <fps>` measures CPU with a real window.

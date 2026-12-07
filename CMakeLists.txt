@@ -97,4 +97,23 @@ if(SLICER_BUILD_TESTS)
     target_include_directories(SlicerTest PRIVATE Source $<TARGET_PROPERTY:Slicer,INCLUDE_DIRECTORIES>)
     target_compile_definitions(SlicerTest PRIVATE $<TARGET_PROPERTY:Slicer,COMPILE_DEFINITIONS>)
     target_link_libraries(SlicerTest PRIVATE Slicer juce::juce_recommended_config_flags)
+
+    # Host test: loads the built LV2 / VST3 binaries like a DAW (its own JUCE copy, with hosting).
+    juce_add_console_app(SlicerHostTest PRODUCT_NAME "SlicerHostTest")
+    juce_generate_juce_header(SlicerHostTest)
+    target_sources(SlicerHostTest PRIVATE Tests/HostTest.cpp)
+    target_compile_definitions(SlicerHostTest PRIVATE
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_PLUGINHOST_LV2=1
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0)
+    target_link_libraries(SlicerHostTest PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_processors
+        juce::juce_recommended_config_flags)
+    if(TARGET Slicer_LV2)
+        add_dependencies(SlicerHostTest Slicer_LV2)
+    endif()
+    add_dependencies(SlicerHostTest Slicer_VST3)
 endif()
