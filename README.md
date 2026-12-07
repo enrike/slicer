@@ -20,7 +20,7 @@ LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
 - **Control nodes.** Three nodes shape the slices of all the layers at once, through their position
   relative to each box: **White** sets where each slice starts, **Black** how long it is, and **Grey** the
   pitch (vertically) and how much it spreads between layers (horizontally).
-- **Random Loc** throws the nodes, the boxes or everything to random places; the X / Y locks keep chosen
+- **Scramble** throws the nodes, the boxes or everything to random places; the X / Y locks keep chosen
   axes still. Layers can be muted with a right-click (or double-click) or the keys 1-8.
 - **Region, Reverse, Invert Pan** limit the slices to part of the sample, play them backwards or swap the
   stereo image.
@@ -116,7 +116,7 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
 * The standalone "Options" menu only has the audio/MIDI settings (custom `Source/StandaloneApp.cpp`); saving,
   loading and resetting is done in the Session section.
 * Stopping does a 30 ms fade-out (the web version cuts dry).
-* When a slice moves away from its playhead (control node dragged, Random Loc, automation, session switch,
+* When a slice moves away from its playhead (control node dragged, Scramble, automation, session switch,
   Region), the playhead jumps into the new slice after 40 ms with a 10 ms crossfade. In the web version it
   kept playing outside the slice until it reached the slice's end.
 * In the standalone app, the engine badge (running/suspended) opens the audio device settings.
