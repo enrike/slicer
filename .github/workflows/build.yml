@@ -1,7 +1,8 @@
 name: Build
 
-# Pushes to work branches and pull requests build Linux only; main, v* tags and manual runs
-# build Linux, macOS and Windows. The binaries are uploaded as workflow artifacts. Pushing a tag that starts with "v" (e.g. v1.0) also publishes a
+# Pushes to work branches and pull requests build only the Linux Standalone (no plugins, no
+# tests: the full tests run in the Claude session); main, v* tags and manual runs build every
+# format on Linux, macOS and Windows, with the tests on Linux. The binaries are uploaded as workflow artifacts. Pushing a tag that starts with "v" (e.g. v1.0) also publishes a
 # GitHub Release with one zip per platform. Pushes that only touch documentation are
 # skipped (path filters do not apply to tags); "Run workflow" in Actions starts it by hand.
 
@@ -15,13 +16,14 @@ on:
   workflow_dispatch:
 
 jobs:
-  # Work branches and pull requests build Linux only (the user tests the Linux standalone);
-  # main, v* tags and manual runs build the three platforms. The matrix is built here because
+  # Work branches and pull requests build the Linux Standalone only (what the user tests);
+  # main, v* tags and manual runs build everything on the three platforms. The matrix is built here because
   # a fixed `include` cannot be filtered (an include that matches nothing becomes a new entry).
   plan:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      full: ${{ steps.plan.outputs.full }}
     steps:
       - id: plan
         shell: bash
@@ -31,8 +33,10 @@ jobs:
           windows='{"name":"Windows","os":"windows-2022"}'
           if [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/tags/* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             echo "matrix={\"include\":[$linux,$macos,$windows]}" >> "$GITHUB_OUTPUT"
+            echo "full=true" >> "$GITHUB_OUTPUT"
           else
             echo "matrix={\"include\":[$linux]}" >> "$GITHUB_OUTPUT"
+            echo "full=false" >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -42,6 +46,8 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    env:
+      FULL: ${{ needs.plan.outputs.full }}
     steps:
       - uses: actions/checkout@v6
 
@@ -58,14 +64,21 @@ jobs:
         run: |
           EXTRA=""
           if [ "$RUNNER_OS" = "macOS" ]; then EXTRA='-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'; fi
-          if [ "$RUNNER_OS" = "Linux" ]; then EXTRA="-G Ninja -DSLICER_BUILD_TESTS=ON"; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then EXTRA="-G Ninja"; fi
+          if [ "$RUNNER_OS" = "Linux" ] && [ "$FULL" = "true" ]; then EXTRA="$EXTRA -DSLICER_BUILD_TESTS=ON"; fi
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release $EXTRA
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        shell: bash
+        run: |
+          if [ "$FULL" = "true" ]; then
+            cmake --build build --config Release --parallel
+          else
+            cmake --build build --config Release --parallel --target Slicer_Standalone
+          fi
 
       - name: Test (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.plan.outputs.full == 'true'
         # A window manager, or JUCE desktop windows fail under Xvfb (BadAtom).
         run: |
           mkdir -p build/test-output build/host-output
@@ -79,7 +92,9 @@ jobs:
           PKG="Slicer-${VERSION}-${{ matrix.name }}"
           mkdir -p "dist/$PKG"
           SRC=build/Slicer_artefacts/Release
-          for d in Standalone VST3 AU LV2; do
+          FORMATS="Standalone VST3 AU LV2"
+          if [ "$FULL" != "true" ]; then FORMATS="Standalone"; fi   # the plugin folders exist but are empty
+          for d in $FORMATS; do
             if [ -d "$SRC/$d" ]; then cp -R "$SRC/$d" "dist/$PKG/"; fi
           done
           cp LICENSE README.md "dist/$PKG/"
