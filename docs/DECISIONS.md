@@ -18,9 +18,9 @@ behave the same. Add a line whenever something new is decided.
 ## Project / CI
 - JUCE 9.0.6 via CMake (FetchContent, `-DJUCE_DIR` override); it was 8.0.12 until v0.2.x. JUCE 9
   needs `libxi-dev` (XInput2) on Linux; no source changes were needed in Slicer. Standalone + VST3 + LV2 (+ AU).
-- GPL-3.0-or-later. GitHub Actions: work branches / PRs build only the Linux Standalone (no
-  plugins, no tests: the full tests run in the session); main, tags and manual
-  runs build Linux / macOS (universal) / Windows (a `plan` job builds the matrix). Tests on Linux,
+- GPL-3.0-or-later. GitHub Actions only when needed: a pushed work branch builds only the Linux
+  Standalone (no plugins, no tests: the full tests run in the session); pushes to main and PRs
+  build nothing; tags and manual runs build Linux / macOS (universal) / Windows (a `plan` job builds the matrix). Tests on Linux,
   Release on `v*` tags, docs-only changes skipped. Actions on Node 24 versions.
 - Linux binaries are built on `ubuntu-22.04` (glibc 2.35): they run on older distros than a
   24.04 build would. Only the build job; the plan / release jobs stay on 24.04.

@@ -6,14 +6,15 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
 ## Working rules (agreed with the user)
 
 - **Build and test locally after every change, and commit — but do NOT push to GitHub until
-  the user asks** ("sube", "quiero probarlo", "push"…). Changes are batched so the
-  3-platform CI (Linux / Windows / macOS, ~20 min) runs once per batch.
+  the user asks** ("sube", "quiero probarlo", "push"…). GitHub builds only when it is needed:
+  a pushed work branch builds the Linux Standalone for the user to try; the full build (three
+  platforms, all formats) runs only for a release tag or when the user asks for it.
 - Avoid unnecessary GitHub builds. Cosmetic and minor changes (texts, labels, tooltips, colours,
   layout, docs) are not pushed just to build them: build and test them here, show a screenshot
   crop, and let them go with the next batch worth trying or with the merge.
 - Never push to `main` directly: work on a branch. When the user has tested a build and says to
   merge ("mergea"…), open the pull request and merge it with `gh`; never merge without being
-  told. Then update local `main` and start the next branch from it.
+  told. Then update local `main` and start the next branch from it (merging builds nothing).
 - From these sessions `gh pr ...` / `gh release ...` fail (GraphQL is blocked): use the REST API,
   e.g. `gh api repos/enrike/slicer/pulls -f title=... -f head=<branch> -f base=main -f body=...`,
   `gh api -X PUT repos/enrike/slicer/pulls/<n>/merge`.
@@ -69,11 +70,13 @@ On Linux JUCE 9 also needs `libxi-dev` (see the CI apt list).
 
 ## CI
 
-`.github/workflows/build.yml`: work branches and PRs build only the Linux Standalone (what the
-user tests; no plugins, no tests: the full tests run in the session); `main`, `v*` tags and
-manual runs build every format on the three platforms, with the tests on Linux. Linux builds on
-`ubuntu-22.04` (older glibc, so the binaries also run on older distros; agreed with Lauki). After a merge, check
-that the `main` build passes on all three before any release. Documentation-only
+`.github/workflows/build.yml`: pushes to work branches build only the Linux Standalone (what the
+user tests; no plugins, no tests: the full tests run in the session). Pushes to `main` and pull
+requests build nothing. `v*` tags and manual runs build every format on the three platforms, with
+the tests on Linux; when the user asks for a full build, start it with
+`gh api -X POST repos/enrike/slicer/actions/workflows/build.yml/dispatches -f ref=<branch>`. Linux builds on
+`ubuntu-22.04` (older glibc, so the binaries also run on older distros; agreed with Lauki). The tag build is the
+release check: the Release is only published if the three platforms build. Documentation-only
 changes (`docs/**`, `**.md`) are skipped. It can be started by hand ("Run workflow"), and on
 a `v*` tag publishes the Release. macOS runners sometimes stay queued and get cancelled for
 lack of capacity: "Re-run failed jobs" fixes it.

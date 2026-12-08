@@ -52,7 +52,7 @@ Add `-DSLICER_COPY_AFTER_BUILD=ON` to install the plugins into your user plugin 
 On Linux, install first:
 
 ```bash
-sudo apt install libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev
+sudo apt install libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libxrender-dev libxi-dev libfreetype-dev libfontconfig1-dev
 ```
 
 Offline tests (render audio, sessions, plugin state, editor screenshot):
@@ -62,13 +62,14 @@ cmake -S . -B build -DSLICER_BUILD_TESTS=ON && cmake --build build --target Slic
 ./build/SlicerTest out/        # on a headless Linux box: xvfb-run -a ./build/SlicerTest out/
 ```
 
-`.github/workflows/build.yml` builds all three platforms on GitHub Actions and uploads the binaries.
+`.github/workflows/build.yml` builds on GitHub Actions and uploads the binaries (see below).
 
 ## Building on GitHub (Windows / macOS / Linux)
 
 `.github/workflows/build.yml` (tab **Actions**; the binaries are under **Artifacts** of each
-run) builds Linux only for work branches and pull requests, and the three platforms for `main`,
-`v*` tags and manual runs ("Run workflow"). The Linux job also runs the tests.
+run) builds only when needed: a push to a work branch builds the Linux Standalone; `v*` tags and
+manual runs ("Run workflow") build every format on the three platforms, and the Linux job also
+runs the tests. Pushes to `main` and pull requests build nothing.
 
 To publish a **Release** with one zip per platform (Standalone, VST3, LV2 and AU on macOS,
 plus `LICENSE` and this README), create a tag `vX.Y.Z` on `main` (equal to the version in

@@ -1,23 +1,22 @@
 name: Build
 
-# Pushes to work branches and pull requests build only the Linux Standalone (no plugins, no
-# tests: the full tests run in the Claude session); main, v* tags and manual runs build every
-# format on Linux, macOS and Windows, with the tests on Linux. The binaries are uploaded as workflow artifacts. Pushing a tag that starts with "v" (e.g. v1.0) also publishes a
-# GitHub Release with one zip per platform. Pushes that only touch documentation are
-# skipped (path filters do not apply to tags); "Run workflow" in Actions starts it by hand.
+# Builds only when needed. A push to a work branch (only done when the user wants to try a
+# build) builds the Linux Standalone, without plugins or tests (the full tests run in the Claude
+# session). Pushes to main and pull requests build nothing. v* tags and manual runs ("Run
+# workflow") build every format on Linux, macOS and Windows, with the tests on Linux; a v* tag also
+# publishes a GitHub Release with one zip per platform (only if the three build). Pushes that only
+# touch documentation are skipped (path filters do not apply to tags).
 
 on:
   push:
-    branches: ["**"]
+    branches-ignore: ["main"]
     tags: ["v*"]
-    paths-ignore: ["docs/**", "**.md"]
-  pull_request:
     paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
 
 jobs:
-  # Work branches and pull requests build the Linux Standalone only (what the user tests);
-  # main, v* tags and manual runs build everything on the three platforms. The matrix is built here because
+  # Work branches build the Linux Standalone only (what the user tests); v* tags and manual runs
+  # build everything on the three platforms. The matrix is built here because
   # a fixed `include` cannot be filtered (an include that matches nothing becomes a new entry).
   plan:
     runs-on: ubuntu-24.04
@@ -31,7 +30,7 @@ jobs:
           linux='{"name":"Linux","os":"ubuntu-22.04"}'
           macos='{"name":"macOS","os":"macos-latest"}'
           windows='{"name":"Windows","os":"windows-2022"}'
-          if [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/tags/* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             echo "matrix={\"include\":[$linux,$macos,$windows]}" >> "$GITHUB_OUTPUT"
             echo "full=true" >> "$GITHUB_OUTPUT"
           else
