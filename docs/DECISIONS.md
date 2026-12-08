@@ -8,6 +8,9 @@ behave the same. Add a line whenever something new is decided.
 - Answer in Spanish. Build + test + commit locally after each change; push only when the user
   says so ("sube"). Work on a branch; when the user says "mergea", Claude opens the PR and
   merges it (never without being told). Tags `v*` only when asked.
+- Avoid unnecessary GitHub builds: cosmetic / minor changes (texts, labels, tooltips, colours,
+  layout, docs) are built and tested in the session (screenshot crop) and go with the next batch
+  worth trying or with the merge, not pushed on their own.
 - After a UI change, show a screenshot crop. When a CI build to test finishes, give the
   per-platform artifact download links and the run page.
 - Changes that affect both apps are passed to the other app's session with exact specs.
@@ -15,7 +18,8 @@ behave the same. Add a line whenever something new is decided.
 ## Project / CI
 - JUCE 9.0.6 via CMake (FetchContent, `-DJUCE_DIR` override); it was 8.0.12 until v0.2.x. JUCE 9
   needs `libxi-dev` (XInput2) on Linux; no source changes were needed in Slicer. Standalone + VST3 + LV2 (+ AU).
-- GPL-3.0-or-later. GitHub Actions: work branches / PRs build Linux only; main, tags and manual
+- GPL-3.0-or-later. GitHub Actions: work branches / PRs build only the Linux Standalone (no
+  plugins, no tests: the full tests run in the session); main, tags and manual
   runs build Linux / macOS (universal) / Windows (a `plan` job builds the matrix). Tests on Linux,
   Release on `v*` tags, docs-only changes skipped. Actions on Node 24 versions.
 - Linux binaries are built on `ubuntu-22.04` (glibc 2.35): they run on older distros than a

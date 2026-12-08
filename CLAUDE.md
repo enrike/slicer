@@ -8,6 +8,9 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
 - **Build and test locally after every change, and commit — but do NOT push to GitHub until
   the user asks** ("sube", "quiero probarlo", "push"…). Changes are batched so the
   3-platform CI (Linux / Windows / macOS, ~20 min) runs once per batch.
+- Avoid unnecessary GitHub builds. Cosmetic and minor changes (texts, labels, tooltips, colours,
+  layout, docs) are not pushed just to build them: build and test them here, show a screenshot
+  crop, and let them go with the next batch worth trying or with the merge.
 - Never push to `main` directly: work on a branch. When the user has tested a build and says to
   merge ("mergea"…), open the pull request and merge it with `gh`; never merge without being
   told. Then update local `main` and start the next branch from it.
@@ -66,8 +69,9 @@ On Linux JUCE 9 also needs `libxi-dev` (see the CI apt list).
 
 ## CI
 
-`.github/workflows/build.yml`: work branches and PRs build Linux only (the user tests the Linux
-standalone); `main`, `v*` tags and manual runs build the three platforms. Linux builds on
+`.github/workflows/build.yml`: work branches and PRs build only the Linux Standalone (what the
+user tests; no plugins, no tests: the full tests run in the session); `main`, `v*` tags and
+manual runs build every format on the three platforms, with the tests on Linux. Linux builds on
 `ubuntu-22.04` (older glibc, so the binaries also run on older distros; agreed with Lauki). After a merge, check
 that the `main` build passes on all three before any release. Documentation-only
 changes (`docs/**`, `**.md`) are skipped. It can be started by hand ("Run workflow"), and on
