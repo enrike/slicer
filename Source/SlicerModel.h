@@ -24,6 +24,7 @@
 // 1:1 port of the JavaScript helpers in slicer.html (sl, getRate, normYToSemitones, ...).
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 
 namespace slicer
@@ -37,6 +38,26 @@ inline double wrap01 (double v)                          { return std::fmod (std
 
 struct NodePos { float x = 0.5f, y = 0.5f; };
 
+/** What the Grey node (and every layer's pitch) sticks to. */
+enum class PitchGrid { Off = 0, Cents = 1, Scale = 2, Harmonic = 3 };
+
+/** Same scales (ids, names, steps) as SonicPen, without its "Free" entry (that is PitchGrid::Off). */
+struct ScaleDef { const char* id; const char* name; int steps[12]; int count; };
+inline constexpr ScaleDef kScales[] = {
+    { "chromatic", "Chromatic",        { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, 12 },
+    { "major",     "Major",            { 0, 2, 4, 5, 7, 9, 11 }, 7 },
+    { "minor",     "Minor",            { 0, 2, 3, 5, 7, 8, 10 }, 7 },
+    { "dorian",    "Dorian",           { 0, 2, 3, 5, 7, 9, 10 }, 7 },
+    { "lydian",    "Lydian",           { 0, 2, 4, 6, 7, 9, 11 }, 7 },
+    { "penta",     "Pentatonic",       { 0, 2, 4, 7, 9 }, 5 },
+    { "minpenta",  "Minor pentatonic", { 0, 3, 5, 7, 10 }, 5 },
+    { "hirajoshi", "Hirajoshi",        { 0, 2, 3, 7, 8 }, 5 },
+    { "whole",     "Whole tone",       { 0, 2, 4, 6, 8, 10 }, 6 },
+};
+constexpr int kNumScales   = (int) (sizeof (kScales) / sizeof (kScales[0]));
+constexpr int kDefaultScale = 6;    // Minor pentatonic, as in SonicPen
+constexpr int kMaxHarmonic  = 64;   // 6 octaves above the lowest pitch: the widest range (-36..+36)
+
 /** Snapshot of everything the slice/pitch maths depends on. */
 struct ModelParams
 {
@@ -45,6 +66,8 @@ struct ModelParams
     double pitchB = -12.0;     // semitones at the bottom edge
     double pitchT =  12.0;     // semitones at the top edge
     bool   micro  = true;      // false -> rates are quantised to whole semitones
+    PitchGrid grid = PitchGrid::Off;
+    int    scale  = kDefaultScale;   // index in kScales
 };
 
 struct Slice { double st, L, uStart, uLen; };
@@ -102,21 +125,67 @@ inline double semitonesToNormY (const ModelParams& p, double st)
     return clampv (0.5 + 0.5 * (st / p.pitchB), 0.5, 1.0);
 }
 
-inline double baseSemitones (const ModelParams& p)
+inline bool inScale (int st, int scale)
 {
-    double st = normYToSemitones (p, p.nodes[2].y);
-    if (! p.micro) st = std::round (st);
-    return st;
+    const auto& sc = kScales[clampv (scale, 0, kNumScales - 1)];
+    const int pc = ((st % 12) + 12) % 12;              // the root is the sample's own pitch (0 st)
+    for (int k = 0; k < sc.count; ++k)
+        if (sc.steps[k] == pc) return true;
+    return false;
 }
+
+/** Nearest scale note (as SonicPen's snap): on a tie, the one closer to the real value. */
+inline int snapToScale (double st, int scale)
+{
+    const int r = (int) std::round (st);
+    for (int k = 0; k < 12; ++k)
+    {
+        int best = INT_MIN;
+        for (int c : { r + k, r - k })
+            if (inScale (c, scale) && (best == INT_MIN || std::abs (c - st) < std::abs (best - st))) best = c;
+        if (best != INT_MIN) return best;
+    }
+    return r;
+}
+
+/** Semitones of harmonic h (1, 2, 3...) of the lowest pitch of the range, as SonicPen's
+    "Harmonic series of the lowest note". */
+inline double harmonicSemitones (const ModelParams& p, int h) { return std::min (p.pitchB, p.pitchT) + 12.0 * std::log2 ((double) h); }
+
+/** Highest harmonic that fits in the pitch range (72 st -> 64). */
+inline int harmonicCount (const ModelParams& p)
+{
+    int h = 1;
+    while (h < kMaxHarmonic && harmonicSemitones (p, h + 1) <= std::max (p.pitchB, p.pitchT) + 1e-6) ++h;
+    return h;
+}
+
+inline double snapToHarmonic (const ModelParams& p, double st)
+{
+    double best = harmonicSemitones (p, 1);
+    for (int h = 2, n = harmonicCount (p); h <= n; ++h)
+        if (std::abs (harmonicSemitones (p, h) - st) < std::abs (best - st)) best = harmonicSemitones (p, h);
+    return best;
+}
+
+/** Scale / Harmonic grids quantise every pitch that sounds; Off and Cents leave it as it is. */
+inline double quantisePitch (const ModelParams& p, double st)
+{
+    if (p.grid == PitchGrid::Scale)    return snapToScale (st, p.scale);
+    if (p.grid == PitchGrid::Harmonic) return snapToHarmonic (p, st);
+    return p.micro ? st : std::round (st);
+}
+
+inline double layerSemitones (const ModelParams& p, int i)
+{
+    return quantisePitch (p, normYToSemitones (p, p.nodes[2].y) + i * ((p.nodes[2].x - 0.5) * 12.0));
+}
+
+inline double baseSemitones (const ModelParams& p) { return layerSemitones (p, 0); }
 
 inline double spreadStepSemitones (const ModelParams& p) { return (p.nodes[2].x - 0.5) * 12.0; }
 
-inline double getRate (const ModelParams& p, int i = 0)
-{
-    double st = normYToSemitones (p, p.nodes[2].y) + i * spreadStepSemitones (p);
-    if (! p.micro) st = std::round (st);
-    return std::pow (2.0, st / 12.0);
-}
+inline double getRate (const ModelParams& p, int i = 0) { return std::pow (2.0, layerSemitones (p, i) / 12.0); }
 
 inline double centStepSemitones (const ModelParams& p, double canvasHeight)
 {
@@ -125,12 +194,19 @@ inline double centStepSemitones (const ModelParams& p, double canvasHeight)
     return pxPerSemitone >= 70.0 ? 0.1 : 0.25;
 }
 
-inline double snapNormYToCents (const ModelParams& p, double ny, double canvasHeight, bool snapOn)
+/** Where the Grey node sticks vertically for the current grid (Off: where it is dropped). */
+inline double snapGreyNodeY (const ModelParams& p, double ny, double canvasHeight)
 {
-    if (! snapOn) return ny;
-    const double step = centStepSemitones (p, canvasHeight);
-    const double st   = normYToSemitones (p, ny);
-    return semitonesToNormY (p, std::round (st / step) * step);
+    const double st = normYToSemitones (p, ny);
+    switch (p.grid)
+    {
+        case PitchGrid::Cents:    { const double step = centStepSemitones (p, canvasHeight);
+                                    return semitonesToNormY (p, std::round (st / step) * step); }
+        case PitchGrid::Scale:    return semitonesToNormY (p, snapToScale (st, p.scale));
+        case PitchGrid::Harmonic: return semitonesToNormY (p, snapToHarmonic (p, st));
+        case PitchGrid::Off:      break;
+    }
+    return ny;
 }
 
 /** Layer volume from the vertical position of its box (top = loud). */

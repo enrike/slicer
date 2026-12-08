@@ -271,6 +271,30 @@ int main (int argc, char** argv)
         mp.nodes[2].y = 0.0f;
         check (std::abs (slicer::getRate (mp, 0) - std::pow (2.0, mp.pitchT / 12.0)) < 1e-9, "grey node at top = pitchMax");
         check (std::abs (slicer::semitonesToNormY (mp, slicer::normYToSemitones (mp, 0.8)) - 0.8) < 1e-9, "pitch mapping round-trips");
+
+        // Pitch grids
+        mp.pitchB = -12; mp.pitchT = 12;
+        mp.nodes[2] = { 0.5f + 1.5f / 12.0f, (float) slicer::semitonesToNormY (mp, 2.0) };   // base +2 st, spread +1.5 st
+        mp.grid = slicer::PitchGrid::Off;
+        check (std::abs (slicer::layerSemitones (mp, 1) - 3.5) < 1e-6, "grid off: layer 1 = base + spread (3.5 st)");
+        mp.grid = slicer::PitchGrid::Scale; mp.scale = 1;   // Major
+        bool allInScale = true;
+        for (int i = 0; i < slicer::kMaxLayers; ++i)
+        {
+            const double st = slicer::layerSemitones (mp, i);
+            allInScale = allInScale && std::abs (st - std::round (st)) < 1e-9 && slicer::inScale ((int) st, 1);
+        }
+        check (allInScale, "scale grid: every layer plays a note of the scale");
+        check (std::abs (slicer::layerSemitones (mp, 0) - 2.0) < 1e-9 && std::abs (slicer::layerSemitones (mp, 2) - 5.0) < 1e-9,
+               "scale grid: Major from +2 st by +1.5 st gives 2, ..., 5");
+        check (slicer::snapToScale (1.4, 6) == 0 && slicer::snapToScale (1.6, 6) == 3, "minor pentatonic snaps to the nearest note");
+        check (std::abs (slicer::snapToScale (-1.0, 1) + 1.0) < 1e-9, "scale grid works below the sample's pitch");
+        mp.grid = slicer::PitchGrid::Harmonic;
+        // -12..+12: harmonics of -12 st are -12, 0, +7.02, +12 (h1..h4)
+        check (slicer::harmonicCount (mp) == 4, "harmonic grid: 4 harmonics fit in -12..+12");
+        check (std::abs (slicer::layerSemitones (mp, 2) - 12.0 * std::log2 (1.5)) < 1e-9, "harmonic grid: 5 st snaps to h3 (+7.02 st)");
+        mp.pitchB = -36; mp.pitchT = 36;
+        check (slicer::harmonicCount (mp) == 64, "harmonic grid: 64 harmonics fit in -36..+36");
     }
 
     std::cout << "Sessions & state" << std::endl;
@@ -279,6 +303,8 @@ int main (int argc, char** argv)
     proc->setParam (SlicerAudioProcessor::muteId (1), 1.0f);
     proc->ui.locks[1][0] = true;
     proc->ui.background = juce::Colour (0xff112233);
+    proc->setParam ("pitchGrid", 2.0f);
+    proc->setParam ("scale", 3.0f);
     const auto json = juce::JSON::toString (proc->snapshotSession());
     outDir.getChildFile ("session.json").replaceWithText (json);
 
@@ -290,6 +316,16 @@ int main (int argc, char** argv)
     check (proc2->isMuted (1) && ! proc2->isMuted (0), "mutes restored from boxes[].m");
     check (proc2->ui.locks[1][0], "axis locks restored");
     check (proc2->ui.background == juce::Colour (0xff112233), "background restored");
+    check (proc2->getModelParams().grid == slicer::PitchGrid::Scale && proc2->getModelParams().scale == 3, "pitch grid and scale restored");
+    {
+        auto old = juce::JSON::parse (json);
+        old.getDynamicObject()->removeProperty ("pitchGrid");
+        old.getDynamicObject()->setProperty ("snapGrid", true);
+        auto proc3 = std::make_unique<SlicerAudioProcessor>();
+        proc3->applySession (old);
+        check (proc3->getModelParams().grid == slicer::PitchGrid::Cents, "older sessions: snapGrid true -> Cents grid");
+    }
+    proc->setParam ("pitchGrid", 0.0f);
     check (std::abs (proc2->boxes[2].y.load() - proc->boxes[2].y.load()) < 1e-6f, "box positions restored");
 
     // A session written by the web version (subset of fields, 3-digit colour)
@@ -439,6 +475,19 @@ int main (int argc, char** argv)
         juce::FileOutputStream fos (shot);
         juce::PNGImageFormat().writeImageToStream (img, fos);
         check (img.isValid(), "editor renders (" + shot.getFullPathName() + ")");
+
+        for (auto [grid, name] : { std::pair { 2.0f, "grid-scale.png" }, std::pair { 3.0f, "grid-harmonic.png" } })
+        {
+            proc->setParam ("pitchGrid", grid);
+            std::unique_ptr<juce::AudioProcessorEditor> ged (proc->createEditor());   // refreshes in its constructor
+            ged->setSize (1360, 800);
+            auto gimg = ged->createComponentSnapshot (ged->getLocalBounds(), true, 2.0f);
+            auto gshot = outDir.getChildFile (name);
+            gshot.deleteFile();
+            juce::FileOutputStream gos (gshot);
+            juce::PNGImageFormat().writeImageToStream (gimg, gos);
+        }
+        proc->setParam ("pitchGrid", 0.0f);
 
         ed->keyPressed (juce::KeyPress ('h', juce::ModifierKeys(), 'h'));
         auto helpImg = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);

@@ -139,7 +139,7 @@ public:
     void randomizeBoxes();
     bool randomizeControlNode (int node);              // respects axis locks; false if both axes locked
     void randomizeBoxVelocity (int layer);
-    void applySnapToMovablePoints();                   // used when snap / pitch range changes
+    void applySnapToMovablePoints();                   // used when the pitch grid / range changes
 
     /** Voices whose playhead is outside their (new) loop jump into it with a short crossfade.
         Called when the user finishes editing the Region. */
@@ -241,7 +241,7 @@ private:
         std::atomic<float>* nodeX[3] {}; std::atomic<float>* nodeY[3] {};
         std::atomic<float>* mute[slicer::kMaxLayers] {};
         std::atomic<float> *clipStart {}, *clipEnd {}, *pitchMin {}, *pitchMax {}, *layers {}, *play {},
-                           *reverse {}, *bounce {}, *snap {}, *boxSpeed {}, *masterDb {}, *invertPan {};
+                           *reverse {}, *bounce {}, *pitchGrid {}, *scale {}, *boxSpeed {}, *masterDb {}, *invertPan {};
     } raw;
     void renderVoices (juce::AudioBuffer<float>&, const SampleData&, const slicer::ModelParams&,
                        int layers, bool reverse, bool restart, bool fadingOut, bool relocate);

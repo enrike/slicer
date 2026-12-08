@@ -92,7 +92,7 @@ public:
                  &hNodes, &boxSpeedLbl, &boxSpeed, &boxSpeedVal,
                  &hSettings, &sessionLbl, &sessionCombo, &removeBtn, &saveBtn, &importBtn, &newBtn, &resetBtn,
                  &pitchLbl, &pitchVal, &pitchRange, &pitchScaleL, &pitchScaleC, &pitchScaleR,
-                 &snapToggle, &bgLbl, &bgSwatch, &bgHex, &guidesBtn })
+                 &gridLbl, &gridCombo, &scaleCombo, &bgLbl, &bgSwatch, &bgHex, &guidesBtn })
             addAndMakeVisible (c);
 
         auto status = [this] (const juce::String& s) { if (actions.status) actions.status (s); };
@@ -250,14 +250,30 @@ public:
         for (auto* l : { &pitchScaleL, &pitchScaleC, &pitchScaleR }) l->setFont (mono (9.0f));
         pitchScaleL.setText ("-36"); pitchScaleC.setText ("0 st"); pitchScaleR.setText ("+36");
 
-        snapToggle.setButtonText ("Snap to Grid");
-        snapToggle.setWantsKeyboardFocus (false);
-        snapToggle.onClick = [this, status]
+        gridLbl.setText ("Grid");
+        gridCombo.addItemList ({ "Off", "Cents", "Scale", "Harmonic" }, 1);
+        gridCombo.setTooltip ("What the Grey node sticks to. Scale and Harmonic also keep every layer's pitch on the grid.");
+        gridCombo.onChange = [this, status]
         {
-            const bool on = snapToggle.getToggleState();
-            proc.setParam ("snap", on ? 1.0f : 0.0f);
+            const int g = gridCombo.getSelectedId() - 1;
+            if (updating || g < 0) return;
+            proc.setParam ("pitchGrid", (float) g);
             proc.applySnapToMovablePoints();
-            status (on ? "Snap to Grid ON (snaps to cent marks)" : "Snap to Grid OFF");
+            static const char* msg[] = { "Pitch grid off: the Grey node moves freely.",
+                                         "Grey node snaps to the cent marks.",
+                                         "Every layer plays in the scale (root = the sample's own pitch).",
+                                         "Every layer plays on the harmonic series of the lowest pitch of the range." };
+            status (msg[g]);
+        };
+        for (int i = 0; i < slicer::kNumScales; ++i) scaleCombo.addItem (slicer::kScales[i].name, i + 1);
+        scaleCombo.setTooltip ("Scale for the Scale grid. Its root is the sample's own pitch (0 st).");
+        scaleCombo.onChange = [this, status]
+        {
+            const int sc = scaleCombo.getSelectedId() - 1;
+            if (updating || sc < 0) return;
+            proc.setParam ("scale", (float) sc);
+            proc.applySnapToMovablePoints();
+            status (juce::String ("Scale: ") + slicer::kScales[sc].name + ".");
         };
         bgLbl.setText ("Background");
         bgHex.setFont (mono (9.0f)); bgHex.setColour (slate400);
@@ -362,7 +378,11 @@ public:
         pitchVal.setText ((b > 0 ? "+" : "") + juce::String (b) + u8 (" " SLICER_ARROW " ") + (t > 0 ? "+" : "") + juce::String (t) + " st");
         if (std::make_pair (b, t) != lastPitchSig) { lastPitchSig = { b, t }; pitchRange.repaint(); }
 
-        snapToggle.setToggleState (proc.getParam ("snap") > 0.5f, juce::dontSendNotification);
+        {
+            if (gridCombo.getSelectedId() != (int) mp.grid + 1) gridCombo.setSelectedId ((int) mp.grid + 1, juce::dontSendNotification);
+            if (scaleCombo.getSelectedId() != mp.scale + 1)     scaleCombo.setSelectedId (mp.scale + 1, juce::dontSendNotification);
+            scaleCombo.setEnabled (mp.grid == slicer::PitchGrid::Scale);
+        }
         if (bgSwatch.colour != proc.ui.background) { bgSwatch.colour = proc.ui.background; bgSwatch.repaint(); }
         bgHex.setText ("#" + proc.ui.background.toDisplayString (false).toLowerCase());
         guidesBtn.setButtonText (proc.ui.guides ? "Hide Guides (G)" : "Show Guides (G)");
@@ -515,15 +535,21 @@ public:
             place (pitchScaleL, row.removeFromLeft (w / 3));
             place (pitchScaleR, row.removeFromRight (w / 3));
             place (pitchScaleC, row);
-            y += 13;
+            y += 13 + 6;
+            row = { x0, y, w, rowH };
+            place (gridLbl, row.removeFromLeft (gridLbl.getIdealWidth()));
+            row.removeFromLeft (6);
+            place (gridCombo, row.removeFromLeft (92));
+            row.removeFromLeft (6);
+            place (scaleCombo, row);
+            y += rowH;
         }
         separator();
         {
             auto row = juce::Rectangle<int> (x0, y, w, rowH);
             rightAlign (row, bgHex, bgHex.getIdealWidth() + 2);
             rightAlign (row, bgSwatch, 28);
-            rightAlign (row, bgLbl, bgLbl.getIdealWidth());
-            place (snapToggle, row);
+            place (bgLbl, row.removeFromLeft (bgLbl.getIdealWidth()));
             y += rowH;
         }
         separator();
@@ -576,9 +602,10 @@ private:
              layersLbl { lblFont() }, boxSpeedLbl { lblFont() }, boxSpeedVal { mono (10.0f), slate700, juce::Justification::centredRight },
              sessionLbl { lblFont() }, pitchLbl { lblFont() }, pitchVal { mono (10.0f), slate700, juce::Justification::centredRight },
              pitchScaleL { mono (9.0f), muted }, pitchScaleC { mono (9.0f), muted, juce::Justification::centred },
-             pitchScaleR { mono (9.0f), muted, juce::Justification::centredRight }, bgLbl { lblFont() }, bgHex;
+             pitchScaleR { mono (9.0f), muted, juce::Justification::centredRight }, bgLbl { lblFont() }, bgHex,
+             gridLbl { lblFont() };
     TextItem nodeText[3];
-    juce::ComboBox sampleCombo, layersCombo;
+    juce::ComboBox sampleCombo, layersCombo, gridCombo, scaleCombo;
     ReselectComboBox sessionCombo;
     StyledButton loadBtn { "Load Sample(s)", StyledButton::dark(), 10.0f },
                  deleteAllBtn { "delete all samples", StyledButton::danger(), 10.0f },
@@ -601,7 +628,6 @@ private:
     PitchRangeComponent pitchRange;
     juce::Slider boxSpeed;
     juce::AudioProcessorValueTreeState::SliderAttachment boxSpeedAttachment;
-    juce::ToggleButton snapToggle;
     ColourSwatch bgSwatch;
 };
 

@@ -134,6 +134,7 @@ void FieldComponent::buildSignatures (std::vector<double>& bg, std::vector<doubl
     for (auto& c : proc.ui.layerColours) bg.push_back ((double) c.getARGB());
     bg.push_back ((double) proc.ui.background.getARGB());
     bg.push_back (proc.ui.guides ? 1 : 0);
+    bg.push_back ((double) mp.grid); bg.push_back (mp.scale);
     bg.push_back ((double) (juce::pointer_sized_uint) proc.getActiveSample().get());
 
     // foreground: links, boxes, nodes, HUD, marquee, overlay
@@ -288,6 +289,7 @@ void FieldComponent::paintBackground (juce::Graphics& g)
 
     if (guides)
     {
+        drawPitchGrid (g, mp, W, H);
         drawReferenceMarks (g, mp, W, H);
         g.setColour (kGuide.withAlpha (0.32f));
         dashedH (g, H * 0.5f, 0, W, 12, 10);
@@ -372,6 +374,40 @@ void FieldComponent::paintForeground (juce::Graphics& g)
         g.setColour (kInk);
         g.setFont (ui::sans (18.0f));
         g.drawText ("Drop sample file(s)", getLocalBounds(), juce::Justification::centred);
+    }
+}
+
+/** Lines where the Grey node and the layers' pitches can land (Scale / Harmonic grids). */
+void FieldComponent::drawPitchGrid (juce::Graphics& g, const ModelParams& mp, float W, float H)
+{
+    double minSt, maxSt, span; semitoneBounds (mp, minSt, maxSt, span);
+    auto line = [&] (double st, bool strong)
+    {
+        const float y = (float) (semitonesToNormY (mp, st) * H);
+        if (st < minSt - 1e-6 || st > maxSt + 1e-6 || y < 0 || y > H) return -1.0f;
+        g.setColour (kGuide.withAlpha (strong ? 0.5f : 0.26f));
+        g.fillRect (0.0f, std::round (y), W, 1.0f);
+        return y;
+    };
+
+    if (mp.grid == PitchGrid::Scale)
+    {
+        for (int st = (int) std::ceil (minSt); st <= (int) std::floor (maxSt); ++st)
+            if (inScale (st, mp.scale)) line (st, st % 12 == 0);
+    }
+    else if (mp.grid == PitchGrid::Harmonic)
+    {
+        g.setFont (ui::mono (9.0f));
+        float lastLabel = 1e9f;
+        for (int h = 1, n = harmonicCount (mp); h <= n; ++h)
+        {
+            const bool octave = (h & (h - 1)) == 0;                    // 1, 2, 4, 8...
+            const float y = line (harmonicSemitones (mp, h), octave);
+            if (y < 8 || y > H - 8 || lastLabel - y < 11) continue;    // no overlapping labels up high
+            lastLabel = y;
+            g.setColour (kGuide.withAlpha (0.6f));
+            g.drawText ("h" + juce::String (h), juce::Rectangle<float> (W - 112, y - 12, 40, 12), juce::Justification::bottomRight);
+        }
     }
 }
 
@@ -556,7 +592,6 @@ void FieldComponent::mouseDrag (const juce::MouseEvent& e)
     }
     if (! drag) return;
 
-    const bool snap = proc.getParam ("snap") > 0.5f;
     const auto mp = proc.getModelParams();
 
     if (drag->kind == 'n')
@@ -571,7 +606,7 @@ void FieldComponent::mouseDrag (const juce::MouseEvent& e)
         if (! proc.ui.locks[i][1])
         {
             double ny = juce::jlimit (0.0f, 1.0f, p.y / H);
-            if (snap && i == 2)                            ny = snapNormYToCents (mp, ny, H, true);
+            if (i == 2 && mp.grid != PitchGrid::Off)       ny = snapGreyNodeY (mp, ny, H);
             else if (i == 2 && std::abs (ny - 0.5) < 0.012) ny = 0.5;
             proc.setParamInGesture (SlicerAudioProcessor::nodeYId (i), (float) ny);
         }
@@ -585,7 +620,6 @@ void FieldComponent::mouseDrag (const juce::MouseEvent& e)
     {
         const float nx = bounce ? juce::jlimit (0.0f, 1.0f, ox + dx) : (float) wrap01 (ox + dx);
         double ny = bounce ? juce::jlimit (0.0f, 1.0f, oy + dy) : wrap01 (oy + dy);
-        ny = snapNormYToCents (mp, ny, H, snap);
         proc.boxes[(size_t) idx].x.store (nx);
         proc.boxes[(size_t) idx].y.store ((float) ny);
     }
