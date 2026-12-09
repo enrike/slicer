@@ -7,17 +7,18 @@ Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.m
 - Latest release: **v0.2.1** (https://github.com/enrike/slicer/releases/tag/v0.2.1), tag on
   `main` a2208c8. CMake version 0.2.1. It includes toasts (PR #12), the pitch grid (PR #15) and CI only
   when needed (PR #14 + #16). `main` = 8d52a3b (PR #17 added this file).
-- Branch **`standalone-jack-sampling`** (local commits, not pushed yet), asked by the owner after Lauki
-  v0.3.0 / ixi-juce-guide PR #6:
+- Merged in `main` (PR #18, 7ab1a93), not released yet (CMake still 0.2.1):
   - JACK on Linux in the Standalone (guide template: `JUCE_JACK=1`, flag `jackChecked`, `preferJack`).
     Tested here with `jackd -n test -d dummy`: one client `Slicer` with `in_1/2`, `out_1/2`; with no
     server it stays on ALSA.
-  - SAMPLING card, same as Lauki's (`Source/SampleRecorder.*`), with "Make it the active sample" (ON/OFF) in place of
-    "Into selected pad". Shortcut **R** as in Lauki; Scramble Layers moved to **L**.
-  - Compact right panel: fits at 1280 x 780 without scrolling (test "the right panel fits..."). See
-    DECISIONS "Look" and "Sampling".
-  - Tests: Sampling section in SlicerTest; input-bus checks in SlicerHostTest (LV2 and VST3).
-  - Next: owner tries the Linux build (push when asked), then "mergea". A release (v0.3.0?) only if asked.
+  - SAMPLING card, same as Lauki's (`Source/SampleRecorder.*`), with "Make it the active sample" (ON/OFF)
+    in place of "Into selected pad". Shortcut **R** as in Lauki; Scramble Layers moved to **L**.
+  - Samples row `Load Sample(s) | delete | delete all` as in Lauki (`removeSample`).
+  - Compact right panel: fits at 1280 x 780 without scrolling (test "the right panel fits..."; only 2 px to
+    spare in compact mode: a new row needs room found elsewhere). See DECISIONS "Look" and "Sampling".
+  - Tests: Sampling and delete in SlicerTest; input-bus checks in SlicerHostTest (LV2 and VST3).
+  - Guide: ixi-juce-guide PR #7 (sample library row with delete; R = Sampling) merged.
+- Next: a release (v0.3.0?) only if the owner asks (bump CMake version on a branch first).
 
 ## Pending / ideas
 
