@@ -80,8 +80,19 @@ bool isNumber (const juce::var& v)                     { return v.isDouble() || 
 } // namespace
 
 //==============================================================================
+// Audio input for the SAMPLING card (same as Lauki). The Standalone opens the sound card's inputs; in a
+// plugin the input bus starts disabled and the host may enable it (otherwise only Slicer's own output can
+// be sampled). The AU (an instrument, aumu) gets no input: auval and most AU hosts expect none.
+juce::AudioProcessor::BusesProperties SlicerAudioProcessor::makeBuses()
+{
+    auto buses = BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+    const auto wrapper = juce::PluginHostType::getPluginLoadedAs();
+    if (wrapper == wrapperType_AudioUnit) return buses;
+    return buses.withInput ("Input", juce::AudioChannelSet::stereo(), wrapper == wrapperType_Standalone);
+}
+
 SlicerAudioProcessor::SlicerAudioProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (makeBuses()),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     formatManager.registerBasicFormats();
@@ -159,6 +170,7 @@ SlicerAudioProcessor::~SlicerAudioProcessor()
     stopTimer();
     apvts.removeParameterListener ("layers", this);
     loaderPool.removeAllJobs (true, 10000);
+    recorder.stop();   // a recording in progress stays on disk; it is not loaded any more
     stopRecording();
     writerThread.stopThread (2000);
 }
@@ -352,9 +364,10 @@ void SlicerAudioProcessor::applySnapToMovablePoints()
 }
 
 //==============================================================================
-void SlicerAudioProcessor::prepareToPlay (double sampleRate, int)
+void SlicerAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     hostSampleRate = sampleRate > 0 ? sampleRate : 44100.0;
+    recorder.prepare (hostSampleRate, samplesPerBlock);
     masterGainSmoothed = dbToGain (getParam ("masterDb"));
     requestRestart();
 }
@@ -362,7 +375,9 @@ void SlicerAudioProcessor::prepareToPlay (double sampleRate, int)
 bool SlicerAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+    const auto in = layouts.getMainInputChannelSet();
+    return (out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono())
+        && (in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono());
 }
 
 void SlicerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -372,6 +387,7 @@ void SlicerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     lastProcessMs.store (juce::Time::getMillisecondCounterHiRes());
 
     const int numSamples = buffer.getNumSamples();
+    recorder.captureInput (buffer, getTotalNumInputChannels(), numSamples);   // the input is never sent to the output
     buffer.clear();
     bool restart = restartRequested.exchange (false);
     const bool relocate = relocateRequested.exchange (false);
@@ -442,6 +458,7 @@ void SlicerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     atomicMax (peakL, pk[0]);
     atomicMax (peakR, numCh > 1 ? pk[1] : pk[0]);
+    recorder.process (buffer.getReadPointer (0), numCh > 1 ? buffer.getReadPointer (1) : nullptr, numSamples);
 
     const juce::ScopedLock sl (writerLock);
     if (auto* w = activeWriter.load())
@@ -725,6 +742,7 @@ void SlicerAudioProcessor::timerCallback()
                 toFree.add (graveyard.removeAndReturn (i));
     }
 
+    checkSamplerLimit();
     refreshStateCache();
 }
 
@@ -1067,6 +1085,76 @@ juce::File SlicerAudioProcessor::stopRecording()
 }
 
 //==============================================================================
+// SAMPLING card
+juce::File SlicerAudioProcessor::recordingsFolder() const
+{
+    if (recordingsDir != juce::File()) return recordingsDir;
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Slicer").getChildFile ("recordings");
+}
+
+juce::File SlicerAudioProcessor::nextRecordingFile() const
+{
+    // rec-001.wav, rec-002.wav...: one more than the highest number in the folder
+    int highest = 0;
+    for (const auto& f : recordingsFolder().findChildFiles (juce::File::findFiles, false, "rec-*.wav"))
+        highest = std::max (highest, f.getFileNameWithoutExtension().fromFirstOccurrenceOf ("rec-", false, false).getIntValue());
+    return recordingsFolder().getChildFile ("rec-" + juce::String (highest + 1).paddedLeft ('0', 3) + ".wav").getNonexistentSibling();
+}
+
+void SlicerAudioProcessor::setRecSource (slicer::RecSource src)
+{
+    if (isSamplerActive()) return;
+    recorder.source = juce::jlimit (0, slicer::kNumRecSources - 1, (int) src);
+    ++samplerVersion;
+}
+
+void SlicerAudioProcessor::setRecThresholdDb (float db)
+{
+    recorder.thresholdDb = juce::jlimit (slicer::kRecThresholdOff, 0.0f, db);
+    ++samplerVersion;
+}
+
+void SlicerAudioProcessor::toggleSampler()
+{
+    if (isSamplerActive()) stopSampler(); else startSampler();
+}
+
+void SlicerAudioProcessor::startSampler()
+{
+    using slicer::RecSource;
+    const auto src = recSource();
+    if (src != RecSource::Output && recorder.numInputs() == 0)
+    {
+        const juce::String msg ("No audio input: enable one in Options > Audio/MIDI Settings (in a plugin, give Slicer an input in the host)");
+        if (src != RecSource::InputPlusOutput) { postStatus (msg + ", or sample the Slicer output."); return; }
+        postStatus (msg + ": sampling the Slicer output only.");
+    }
+    juce::String error;
+    if (! recorder.start (nextRecordingFile(), error)) { postStatus ("Cannot sample: " + error + "."); return; }
+    ++samplerVersion;
+}
+
+void SlicerAudioProcessor::stopSampler()
+{
+    const bool wasWaiting = recorder.getState() == slicer::SampleRecorder::State::Waiting;
+    const juce::File f = recorder.stop();
+    ++samplerVersion;
+    if (f.existsAsFile())
+        loadSampleFiles ({ f });   // added to the library like a loaded file, and made the active sample
+    else if (wasWaiting)
+        postStatus ("Nothing recorded: the signal never reached the Start at level.");
+}
+
+void SlicerAudioProcessor::checkSamplerLimit()
+{
+    if (recorder.reachedLimit() && isSamplerActive())
+    {
+        stopSampler();
+        postStatus ("Sampling stopped at the " + juce::String ((int) slicer::kRecMaxSeconds) + " s limit.");
+    }
+}
+
+//==============================================================================
 // Plugin state = session JSON + sample library file paths
 void SlicerAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
@@ -1097,6 +1185,9 @@ void SlicerAudioProcessor::writeState (juce::MemoryBlock& destData)
         paths.add (s->file.getFullPathName());
     state.setProperty ("samples", paths.joinIntoString ("\n"), nullptr);
     state.setProperty ("activeSample", getActiveIndex(), nullptr);
+    // SAMPLING card settings: plugin state only, not sessions (same as Lauki)
+    state.setProperty ("recSource", slicer::kRecSourceIds[(int) recSource()], nullptr);
+    state.setProperty ("recThreshold", recThresholdDb(), nullptr);
 
     {
         const juce::ScopedLock sl (sessionsLock);
@@ -1161,6 +1252,16 @@ void SlicerAudioProcessor::readState (const void* data, int sizeInBytes)
         session.getDynamicObject()->setProperty ("activeSample", (int) state.getProperty ("activeSample", 0));
     }
     applySession (session);
+
+    if (! isSamplerActive())
+    {
+        const auto id = state.getProperty ("recSource", slicer::kRecSourceIds[(int) slicer::RecSource::Input12]).toString();
+        for (int i = 0; i < slicer::kNumRecSources; ++i)
+            if (id == slicer::kRecSourceIds[i]) recorder.source = i;
+    }
+    recorder.thresholdDb = juce::jlimit (slicer::kRecThresholdOff, 0.0f,
+                                         (float) (double) state.getProperty ("recThreshold", slicer::kRecThresholdOff));
+    ++samplerVersion;
 
     if (state.hasProperty ("sessions"))
     {

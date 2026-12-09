@@ -27,6 +27,9 @@ behave the same. Add a line whenever something new is decided.
 - README: short description of the program + screenshot (`docs/screenshot.png`).
 
 ## Standalone window
+- Linux: JACK (ixi-juce-guide §4). `JUCE_JACK=1`; on the first run (flag `jackChecked`) the Standalone switches
+  to JACK if a server answers (pipewire-jack included) and saves it; a device chosen later wins. One client
+  with `in_N` / `out_N` ports (one per channel of the device; the extra ones stay idle).
 - Maximise button (setTitleBarButtonsRequired via callAsync, or the window opens at its
   minimum size). Restore after un-maximise tracked by the app (KDE did not restore).
 - Options menu only has "Audio/MIDI Settings..." (custom standalone app,
@@ -43,6 +46,21 @@ behave the same. Add a line whenever something new is decided.
 - No bold text in the side panel. ixi logo (white + orange, no grey frame) next to the site
   link; no square before the app name.
 - Destructive actions: danger style, click twice ("Sure?", armed style, 3 s) — ConfirmButton.
+- Compact right panel (as Lauki v0.3.0): every card fits at the default window size (1280 x 780) without
+  scrolling; a tighter spacing is used only when the normal one does not fit. Region 26 px; Background and
+  Hide Guides (G) share one row (the colour's hex is the swatch's tooltip); Reverse and Invert Pan share one row
+  (no FORWARD / NORMAL badges); the Layers menu sits on the LAYERS & MOVEMENT title row; Scramble in two rows.
+
+## Sampling (same card as Lauki's)
+- SAMPLING card between Layers & Movement and Settings: title | meter (-60...+6 dBFS, amber mark = Start at) |
+  READY / WAITING / ● REC m:ss.s; Source menu (Input 1, Input 2, Input 1+2, Slicer output, Input + Slicer output);
+  Start at slider (all the way left = off); button "● Sample (S)" / "■ Stop (S)" (blinks) / "Waiting… (S to cancel)".
+  No "Into selected pad" (Slicer has no pads): the new sample is added to the library and becomes the active one.
+- Shortcut **S** (R stays Scramble Layers). Rec WAV in the top bar stays as it is.
+- Files: `~/Music/Slicer/recordings/rec-NNN.wav`, 32-bit float, max 1 minute; loaded like an imported file, so
+  sessions and the plugin state find them by path. Source and Start at are plugin state, not session data.
+- Audio input: optional stereo bus, enabled in the Standalone; disabled by default in VST3 / LV2 (the host may
+  enable it); none in the AU. The input is never mixed into the output, so the Standalone keeps it unmuted.
 
 ## Sessions
 - JSON with `"app"`, settings, `samples` [{path, name}] and `activeSample`. Sessions of

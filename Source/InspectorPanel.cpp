@@ -45,7 +45,7 @@ private:
 };
 
 /** Background colour swatch (input[type=color]). */
-class ColourSwatch : public juce::Component
+class ColourSwatch : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     std::function<void()> onClick;
@@ -59,6 +59,71 @@ public:
         g.setColour (line);                 g.drawRoundedRectangle (r, 3.0f, 1.0f);
     }
     void mouseUp (const juce::MouseEvent& e) override { if (onClick && contains (e.getPosition())) onClick(); }
+};
+
+/** SAMPLING card meter (same as Lauki's): the chosen source (one bar if mono), -60...+6 dBFS,
+    with the Start at level as an amber mark. */
+class RecMeter : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    void update (float pl, float pr, bool st, float thr, double dt)
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const float lv[2] = { pl > 0 ? 20.0f * std::log10 (pl) : kFloor, pr > 0 ? 20.0f * std::log10 (pr) : kFloor };
+        for (int i = 0; i < 2; ++i)
+        {
+            auto& c = chans[i];
+            const float v = std::max (kFloor, lv[i]);
+            c.disp = v > c.disp ? v : std::max (kFloor, c.disp - kFall * (float) dt);
+            if (v >= c.hold) { c.hold = v; c.holdUntil = now + 1500; }
+            else if (now > c.holdUntil) c.hold = std::max (c.disp, c.hold - kFall * (float) dt);
+        }
+        stereo = st; threshold = thr;
+        juce::String key;
+        key << (int) st << juce::roundToInt (xOf (thr)) << "|";
+        for (auto& c : chans) key << juce::roundToInt (xOf (c.disp)) << ":" << juce::roundToInt (xOf (c.hold)) << "|";
+        if (key != lastKey) { lastKey = key; repaint(); }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const float w = (float) getWidth(), h = (float) getHeight();
+        g.setColour (juce::Colour (0xff171b22));
+        g.fillRoundedRectangle (0, 0, w, h, 2.0f);
+        juce::ColourGradient grad (juce::Colour (0xff15803d), xOf (kMin), 0, juce::Colour (0xffb91c1c), xOf (kMax), 0, false);
+        const std::pair<float, juce::uint32> stops[] = { { -18.f, 0xff22c55e }, { -9.f, 0xffa3e635 }, { -6.f, 0xfffacc15 },
+                                                         { -3.f, 0xfffb923c }, { 0.f, 0xffef4444 } };
+        for (auto& [db, col] : stops) grad.addColour ((xOf (db) - xOf (kMin)) / (xOf (kMax) - xOf (kMin)), juce::Colour (col));
+        const int rows = stereo ? 2 : 1;
+        const float gap = 2, bh = (h - 2 - gap * (float) (rows - 1)) / (float) rows;
+        for (int i = 0; i < rows; ++i)
+        {
+            const auto& c = chans[i];
+            const float y = 1 + (float) i * (bh + gap);
+            if (c.disp > kMin) { g.setGradientFill (grad); g.fillRect (1.0f, y, xOf (c.disp) - 1.0f, bh); }
+            if (c.hold > kMin)
+            {
+                g.setColour (c.hold > 0 ? juce::Colour (0xffef4444) : juce::Colours::white.withAlpha (0.8f));
+                g.fillRect (xOf (c.hold) - 1.0f, y, 2.0f, bh);
+            }
+        }
+        g.setColour (juce::Colours::white.withAlpha (0.25f));   // 0 dBFS
+        g.fillRect (xOf (0), 1.0f, 1.0f, h - 2);
+        if (threshold > slicer::kRecThresholdOff + 0.5f)
+        {
+            g.setColour (juce::Colour (0xfffbbf24));
+            g.fillRect (xOf (threshold) - 1.0f, 0.0f, 2.0f, h);
+        }
+    }
+
+private:
+    static constexpr float kMin = -60, kMax = 6, kFloor = -90, kFall = 22;
+    struct Ch { float disp = kFloor, hold = kFloor; double holdUntil = 0; };
+    Ch chans[2];
+    bool stereo = true;
+    float threshold = slicer::kRecThresholdOff;
+    juce::String lastKey;
+    float xOf (float db) const { return 1.0f + (juce::jlimit (kMin, kMax, db) - kMin) / (kMax - kMin) * ((float) getWidth() - 2.0f); }
 };
 
 void uploadIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
@@ -86,13 +151,14 @@ public:
         for (auto* c : std::initializer_list<juce::Component*> {
                  &hSamples, &rateBadge, &libraryCount, &durBadge, &sampleCombo, &loadBtn, &deleteAllBtn,
                  &regionLbl, &region, &inLbl, &lenLbl, &outLbl,
-                 &revLbl, &revBadge, &revSeg, &invLbl, &invBadge, &invSeg,
+                 &revLbl, &revSeg, &invLbl, &invSeg,
                  &hLayers, &layersLbl, &layersCombo, &bounceBadge, &bounceSeg,
                  &hRandom, &rndWhite, &rndBlack, &rndGrey, &rndWhiteGrey, &rndBox, &rndAll,
                  &hNodes, &boxSpeedLbl, &boxSpeed, &boxSpeedVal,
+                 &hSampling, &recMeter, &recBadge, &recSourceLbl, &recSourceCombo, &recStartLbl, &recThreshold, &recStartVal, &recBtn,
                  &hSettings, &sessionLbl, &sessionCombo, &removeBtn, &saveBtn, &importBtn, &newBtn, &resetBtn,
                  &pitchLbl, &pitchVal, &pitchRange, &pitchScaleL, &pitchScaleC, &pitchScaleR,
-                 &gridLbl, &gridCombo, &scaleCombo, &bgLbl, &bgSwatch, &bgHex, &guidesBtn })
+                 &gridLbl, &gridCombo, &scaleCombo, &bgLbl, &bgSwatch, &guidesBtn })
             addAndMakeVisible (c);
 
         auto status = [this] (const juce::String& s) { if (actions.status) actions.status (s); };
@@ -218,6 +284,35 @@ public:
         boxSpeed.setWantsKeyboardFocus (false);
         boxSpeedVal.setFont (mono (10.0f));
 
+        // ---- sampling (same card as Lauki's) ----
+        recBadge.setTooltip ("Samples are saved in " + proc.recordingsFolder().getFullPathName() + " and added to the library");
+        recSourceLbl.setText ("Source");
+        for (int i = 0; i < slicer::kNumRecSources; ++i) recSourceCombo.addItem (slicer::kRecSourceNames[i], i + 1);
+        recSourceCombo.setTooltip ("What to sample: an audio input (Options > Audio/MIDI Settings; in a plugin, the host's input), "
+                                   "Slicer's own output, or both mixed");
+        recSourceCombo.onChange = [this]
+        {
+            if (updating || recSourceCombo.getSelectedId() < 1) return;
+            proc.setRecSource ((slicer::RecSource) (recSourceCombo.getSelectedId() - 1));
+        };
+        recMeter.setTooltip ("Level of the source (-60 to +6 dBFS). The amber mark is the Start at level");
+        recStartLbl.setText ("Start at");
+        recStartLbl.setTooltip ("Sampling waits until the source reaches this level, so the sample starts with the sound. "
+                                "All the way left: off, sampling starts at once");
+        recThreshold.setSliderStyle (juce::Slider::LinearHorizontal);
+        recThreshold.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        recThreshold.setWantsKeyboardFocus (false);
+        recThreshold.setRange (slicer::kRecThresholdOff, 0.0, 1.0);
+        recThreshold.setDoubleClickReturnValue (true, slicer::kRecThresholdOff);
+        recThreshold.setTooltip (recStartLbl.getTooltip());
+        recThreshold.onValueChange = [this]
+        {
+            if (updating) return;
+            proc.setRecThresholdDb ((float) recThreshold.getValue());
+        };
+        recBtn.setTooltip ("Start / stop sampling (S)");
+        recBtn.onClick = [this] { proc.toggleSampler(); tickSampler (true); };
+
         // ---- settings ----
         sessionLbl.setText ("Session");
         sessionCombo.setTextWhenNoChoicesAvailable ("No sessions");
@@ -276,7 +371,6 @@ public:
             status (juce::String ("Scale: ") + slicer::kScales[sc].name + ".");
         };
         bgLbl.setText ("Background");
-        bgHex.setFont (mono (9.0f)); bgHex.setColour (slate400);
         bgSwatch.onClick = [this] { if (actions.chooseBackground) actions.chooseBackground (bgSwatch); };
 
         guidesBtn.setTooltip ("Show or hide the pitch & cent reference marks on the right (G)");
@@ -288,6 +382,47 @@ public:
         };
 
         refresh();
+    }
+
+    /** SAMPLING card: meter (every call), state badge and button (4 times a second; the button blinks). */
+    void tickSampler (bool force = false)
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        float l = 0, r = 0;
+        proc.recorder.takePeaks (l, r);
+        const double dt = lastMeterMs > 0 ? std::min (0.2, (now - lastMeterMs) / 1000.0) : 1.0 / 15.0;
+        lastMeterMs = now;
+        recMeter.update (l, r, proc.recorder.sourceIsStereo (proc.recSource()), proc.recThresholdDb(), dt);
+        if (! force && now - lastRecTick < 250) return;
+        lastRecTick = now;
+        const auto st = proc.recorder.getState();
+        const double secs = proc.recorder.recordedSeconds();
+        const auto t = juce::String ((int) secs / 60) + ":" + juce::String (std::fmod (secs, 60.0), 1).paddedLeft ('0', 4);
+        recBlink = ! recBlink;
+        if (st == slicer::SampleRecorder::State::Recording)
+        {
+            recBadge.set (u8 ("\xe2\x97\x8f REC ") + t, Badge::Tone::bad);
+            recBtn.setStyle (StyledButton::rec());
+            recBtn.setButtonText (u8 (recBlink ? "\xe2\x96\xa0 Stop (S)" : "   Stop (S)"));
+        }
+        else if (st == slicer::SampleRecorder::State::Waiting)
+        {
+            recBadge.set ("WAITING", Badge::Tone::warn);
+            recBtn.setStyle (StyledButton::active());
+            recBtn.setButtonText (u8 ("Waiting\xe2\x80\xa6 (S to cancel)"));
+        }
+        else
+        {
+            recBadge.set ("READY", Badge::Tone::neutral);
+            recBtn.setStyle (StyledButton::danger());
+            recBtn.setButtonText (u8 ("\xe2\x97\x8f Sample (S)"));
+        }
+        const bool active = st != slicer::SampleRecorder::State::Idle;
+        if (recSourceCombo.isEnabled() == active) recSourceCombo.setEnabled (! active);
+        const int bw = recBadge.getIdealWidth();
+        if (recBadge.getWidth() != bw && recBadge.getWidth() > 0)
+            recBadge.setBounds (recBadge.getRight() - bw, recBadge.getY(), bw, recBadge.getHeight());
+        recBtn.repaint();
     }
 
     void disarm()
@@ -347,10 +482,8 @@ public:
         if (regionSig != lastRegionSig) { lastRegionSig = regionSig; region.repaint(); }
 
         revSeg.setState (reverse);
-        revBadge.set (reverse ? "REVERSE" : "FORWARD", reverse ? Badge::Tone::warn : Badge::Tone::neutral, false);
         const bool inv = proc.getParam ("invertPan") > 0.5f;
         invSeg.setState (inv);
-        invBadge.set (inv ? "INVERTED" : "NORMAL", inv ? Badge::Tone::info : Badge::Tone::neutral, false);
         const bool bounce = proc.getParam ("bounce") > 0.5f;
         bounceSeg.setState (bounce);
         bounceBadge.set (bounce ? "BOUNCE" : "WARP", bounce ? Badge::Tone::ok : Badge::Tone::neutral, false);
@@ -383,8 +516,18 @@ public:
             if (scaleCombo.getSelectedId() != mp.scale + 1)     scaleCombo.setSelectedId (mp.scale + 1, juce::dontSendNotification);
             scaleCombo.setEnabled (mp.grid == slicer::PitchGrid::Scale);
         }
+        if (const int sv = proc.samplerVersion.load(); sv != lastSamplerVersion)
+        {
+            lastSamplerVersion = sv;
+            recSourceCombo.setSelectedId ((int) proc.recSource() + 1, juce::dontSendNotification);
+            recSourceCombo.setEnabled (! proc.isSamplerActive());
+            const float thr = proc.recThresholdDb();
+            if (! recThreshold.isMouseButtonDown()) recThreshold.setValue (thr, juce::dontSendNotification);
+            recStartVal.setText (thr <= slicer::kRecThresholdOff + 0.5f ? juce::String ("off") : juce::String (juce::roundToInt (thr)) + " dB");
+            tickSampler (true);
+        }
         if (bgSwatch.colour != proc.ui.background) { bgSwatch.colour = proc.ui.background; bgSwatch.repaint(); }
-        bgHex.setText ("#" + proc.ui.background.toDisplayString (false).toLowerCase());
+        bgSwatch.setTooltip ("Field colour #" + proc.ui.background.toDisplayString (false).toLowerCase() + ". Click to change it");
         guidesBtn.setButtonText (proc.ui.guides ? "Hide Guides (G)" : "Show Guides (G)");
         guidesBtn.setStyle (proc.ui.guides ? StyledButton::normal() : StyledButton::active());
     }
@@ -392,11 +535,13 @@ public:
     //==============================================================================
     int layout (int width, bool compact, bool apply)
     {
-        const int pad = compact ? 6 : 8;
-        const int cardPadX = compact ? 8 : 10, cardPadY = compact ? 6 : 9;
-        const int mt = compact ? 4 : 7, sec = compact ? 8 : 13, gapCards = compact ? 5 : 8;
-        const int rowH = 22, smallH = 20, btnH = compact ? 20 : 22;
-        const int waveH = compact ? 26 : 34;
+        // Compact panel (same reductions as Lauki v0.3.0), so everything fits at the default window size;
+        // "compact" (short windows) tightens it a little more.
+        const int pad = 6;
+        const int cardPadX = 8, cardPadY = compact ? 6 : 8;
+        const int mt = compact ? 4 : 5, sec = compact ? 8 : 11, gapCards = compact ? 5 : 6;
+        const int rowH = 22, smallH = 20, btnH = compact ? 20 : 22, bigBtnH = compact ? 22 : 24;
+        const int waveH = 26;
 
         cards.clear(); seps.clear(); swatches.clear();
         int y = pad;
@@ -440,50 +585,49 @@ public:
             y += 13;
         }
         separator();
-        auto toggleRow = [&] (TextItem& lbl, Badge& badge, SegmentedToggle& seg)
         {
+            // Reverse [OFF|ON]   Invert Pan [OFF|ON], half the width each
             auto row = juce::Rectangle<int> (x0, y, w, rowH);
-            rightAlign (row, seg, seg.getIdealWidth(), 0);
-            place (lbl, row.removeFromLeft (lbl.getIdealWidth()));
-            row.removeFromLeft (6);
-            place (badge, row.removeFromLeft (badge.getIdealWidth()).withSizeKeepingCentre (badge.getIdealWidth(), 16));
-            y += rowH + (compact ? 3 : 6);
-        };
-        toggleRow (revLbl, revBadge, revSeg);
-        toggleRow (invLbl, invBadge, invSeg);
-        y -= compact ? 3 : 6;
+            auto right = row.removeFromRight ((w - 10) / 2);
+            row.removeFromRight (10);
+            place (revSeg, row.removeFromRight (revSeg.getIdealWidth()));
+            place (revLbl, row);
+            place (invSeg, right.removeFromRight (invSeg.getIdealWidth()));
+            place (invLbl, right);
+            y += rowH;
+        }
         endCard();
 
         // ===== LAYERS & MOVEMENT =====
         beginCard();
-        place (hLayers, { x0, y, w, 16 }); y += 16 + mt;
         {
+            // LAYERS & MOVEMENT ........ Layers [8]
             auto row = juce::Rectangle<int> (x0, y, w, rowH);
-            place (layersLbl, row.removeFromLeft (layersLbl.getIdealWidth()));
-            row.removeFromLeft (6);
-            place (layersCombo, row.removeFromLeft (52));
+            rightAlign (row, layersCombo, 52, 6);
+            place (layersLbl, row.removeFromRight (layersLbl.getIdealWidth()));
+            place (hLayers, row.withSizeKeepingCentre (row.getWidth(), 16));
             y += rowH;
         }
         separator();
         place (hRandom, { x0, y, w, 14 }); y += 17;
         {
-            const int g3 = 5, cw = (w - 2 * g3) / 3;
+            // White | Black | Grey | White+Grey, then Layers (R) | All (Layers + Control)
+            const int g = 5, cw = (w - 3 * g) / 4;
             place (rndWhite, { x0, y, cw, btnH });
-            place (rndBlack, { x0 + cw + g3, y, cw, btnH });
-            place (rndGrey,  { x0 + 2 * (cw + g3), y, w - 2 * (cw + g3), btnH });
+            place (rndBlack, { x0 + (cw + g), y, cw, btnH });
+            place (rndGrey,  { x0 + 2 * (cw + g), y, cw, btnH });
+            place (rndWhiteGrey, { x0 + 3 * (cw + g), y, w - 3 * (cw + g), btnH });
             y += btnH + mt;
-            const int cw2 = (w - 6) / 2;
-            place (rndWhiteGrey, { x0, y, cw2, btnH });
-            place (rndBox, { x0 + cw2 + 6, y, w - cw2 - 6, btnH });
-            y += btnH + mt;
-            place (rndAll, { x0, y, w, btnH });
+            const int lw = (w - g) * 2 / 5;
+            place (rndBox, { x0, y, lw, btnH });
+            place (rndAll, { x0 + lw + g, y, w - lw - g, btnH });
             y += btnH;
         }
         separator();
         place (hNodes, { x0, y, w, 14 }); y += 16;
         for (int n = 0; n < 3; ++n)
         {
-            auto row = juce::Rectangle<int> (x0, y, w, compact ? 19 : 22);
+            auto row = juce::Rectangle<int> (x0, y, w, compact ? 18 : 20);
             rightAlign (row, axisBtn[n][1], 20, 0);
             row.removeFromRight (4);
             rightAlign (row, axisBtn[n][0], 20);
@@ -504,6 +648,30 @@ public:
             rightAlign (row, bounceSeg, bounceSeg.getIdealWidth(), 0);
             place (bounceBadge, row.removeFromLeft (bounceBadge.getIdealWidth()).withSizeKeepingCentre (bounceBadge.getIdealWidth(), 16));
             y += rowH;
+        }
+        endCard();
+
+        // ===== SAMPLING ===== title | meter | state badge (the meter takes the room the widest badge leaves)
+        beginCard();
+        {
+            const int slotW = (int) std::ceil (textWidth (mono (9.0f), u8 ("\xe2\x97\x8f REC 0:00.0"))) + 14;
+            const int titleW = hSampling.getIdealWidth() + 6;
+            place (hSampling, { x0, y, titleW, 16 });
+            place (recMeter, { x0 + titleW, y + 3, w - titleW - slotW - 8, 10 });
+            const int bw = recBadge.getIdealWidth();
+            place (recBadge, { x0 + w - bw, y, bw, 16 });
+            y += 16 + mt;
+            auto row = juce::Rectangle<int> (x0, y, w, rowH);
+            place (recSourceLbl, row.removeFromLeft (52));
+            place (recSourceCombo, row);
+            y += rowH + mt;
+            row = { x0, y, w, smallH };
+            place (recStartLbl, row.removeFromLeft (52));
+            place (recStartVal, row.removeFromRight (44));
+            place (recThreshold, row.reduced (4, 0));
+            y += smallH + mt;
+            place (recBtn, { x0, y, w, bigBtnH });
+            y += bigBtnH;
         }
         endCard();
 
@@ -535,7 +703,7 @@ public:
             place (pitchScaleL, row.removeFromLeft (w / 3));
             place (pitchScaleR, row.removeFromRight (w / 3));
             place (pitchScaleC, row);
-            y += 13 + 6;
+            y += 13 + (compact ? 4 : 6);
             row = { x0, y, w, rowH };
             place (gridLbl, row.removeFromLeft (gridLbl.getIdealWidth()));
             row.removeFromLeft (6);
@@ -546,14 +714,16 @@ public:
         }
         separator();
         {
+            // Background | swatch  ·  Hide Guides (G), half the width each (the colour's hex is the swatch's tooltip)
             auto row = juce::Rectangle<int> (x0, y, w, rowH);
-            rightAlign (row, bgHex, bgHex.getIdealWidth() + 2);
-            rightAlign (row, bgSwatch, 28);
+            const int half = (w - 8) / 2;
+            place (guidesBtn, row.removeFromRight (half).withSizeKeepingCentre (half, btnH));
+            row.removeFromRight (8);
             place (bgLbl, row.removeFromLeft (bgLbl.getIdealWidth()));
+            row.removeFromLeft (8);
+            place (bgSwatch, row.removeFromLeft (28));
             y += rowH;
         }
-        separator();
-        place (guidesBtn, { x0, y, w, btnH }); y += btnH;
         endCard();
 
         return y - gapCards + pad;
@@ -588,21 +758,28 @@ private:
     SlicerAudioProcessor& proc;
     Actions actions;
     bool updating = false, clearArmed = false;
-    int armGeneration = 0, lastLibraryVersion = -1;
+    int armGeneration = 0, lastLibraryVersion = -1, lastSamplerVersion = -1;
+    double lastRecTick = 0, lastMeterMs = 0;
+    bool recBlink = false;
     std::tuple<double, double, SampleData*> lastRegionSig { -1.0, -1.0, nullptr };
     std::pair<int, int> lastPitchSig { 999, 999 };
     std::vector<juce::Rectangle<int>> cards, swatches;
     std::vector<int> seps;
 
     Heading hSamples { "Samples" }, hLayers { "Layers & Movement" }, hRandom { "Scramble" },
-            hNodes { "Control Nodes & Axis Lock" }, hSettings { "Settings" };
-    Badge rateBadge, durBadge, revBadge, invBadge, bounceBadge;
+            hNodes { "Control Nodes & Axis Lock" }, hSettings { "Settings" }, hSampling { "Sampling" };
+    Badge rateBadge, durBadge, bounceBadge, recBadge;
+    RecMeter recMeter;
+    TextItem recSourceLbl { lblFont() }, recStartLbl { lblFont() }, recStartVal { mono (10.0f), slate700, juce::Justification::centredRight };
+    juce::ComboBox recSourceCombo;
+    juce::Slider recThreshold;
+    StyledButton recBtn { "Sample (S)", StyledButton::danger(), 10.5f };
     TextItem libraryCount, regionLbl { lblFont() }, inLbl { mono (9.0f), muted }, lenLbl { mono (9.0f), muted, juce::Justification::centred },
              outLbl { mono (9.0f), muted, juce::Justification::centredRight }, revLbl { lblFont() }, invLbl { lblFont() },
              layersLbl { lblFont() }, boxSpeedLbl { lblFont() }, boxSpeedVal { mono (10.0f), slate700, juce::Justification::centredRight },
              sessionLbl { lblFont() }, pitchLbl { lblFont() }, pitchVal { mono (10.0f), slate700, juce::Justification::centredRight },
              pitchScaleL { mono (9.0f), muted }, pitchScaleC { mono (9.0f), muted, juce::Justification::centred },
-             pitchScaleR { mono (9.0f), muted, juce::Justification::centredRight }, bgLbl { lblFont() }, bgHex,
+             pitchScaleR { mono (9.0f), muted, juce::Justification::centredRight }, bgLbl { lblFont() },
              gridLbl { lblFont() };
     TextItem nodeText[3];
     juce::ComboBox sampleCombo, layersCombo, gridCombo, scaleCombo;
@@ -645,6 +822,8 @@ InspectorPanel::~InspectorPanel() = default;
 
 void InspectorPanel::refresh()                                                  { content->refresh(); }
 void InspectorPanel::setSessions (const juce::StringArray& n, int sel)          { content->setSessions (n, sel); }
+void InspectorPanel::tickSampler()                                              { content->tickSampler(); }
+bool InspectorPanel::fitsWithoutScrolling() const                               { return content->getHeight() <= viewport.getHeight(); }
 
 void InspectorPanel::paint (juce::Graphics& g)
 {
@@ -656,8 +835,9 @@ void InspectorPanel::paint (juce::Graphics& g)
 void InspectorPanel::resized()
 {
     viewport.setBounds (getLocalBounds().withTrimmedLeft (1));
-    content->compactMode = getHeight() < 760;
+    // the tighter spacing only when the normal one does not fit
     int w = viewport.getWidth();
+    content->compactMode = content->layout (w, false, false) > viewport.getHeight();
     int h = content->layout (w, content->compactMode, false);
     if (h > viewport.getHeight())
     {

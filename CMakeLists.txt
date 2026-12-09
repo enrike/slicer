@@ -60,7 +60,8 @@ target_sources(Slicer PRIVATE
     Source/Widgets.cpp
     Source/InspectorPanel.cpp
     Source/HelpOverlay.cpp
-    Source/StandaloneApp.cpp)
+    Source/StandaloneApp.cpp
+    Source/SampleRecorder.cpp)
 
 juce_add_binary_data(SlicerAssets SOURCES Resources/ixi_logo.png)
 
@@ -71,6 +72,11 @@ target_compile_definitions(Slicer PUBLIC
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
+
+# JACK on Linux (ixi-juce-guide §4): JUCE loads libjack at run time, no new dependency.
+if(UNIX AND NOT APPLE)
+    target_compile_definitions(Slicer PUBLIC JUCE_JACK=1)
+endif()
 
 target_link_libraries(Slicer
     PRIVATE

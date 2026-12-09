@@ -323,6 +323,7 @@ void SlicerAudioProcessorEditor::timerCallback()
         vu.update (now, vuDt, toDb (proc.peakL.exchange (0.0f)), toDb (proc.peakR.exchange (0.0f)));
         peakL.setValue (vu.getMax (0));
         peakR.setValue (vu.getMax (1));
+        sidePanel.tickSampler();
     }
 
     // colours are regenerated whenever the layer layout is rebuilt (like rebuildBoxesForCount)
@@ -347,6 +348,7 @@ void SlicerAudioProcessorEditor::timerCallback()
     if (now - lastLabelsMs >= 96.0)   // labels / inspector at ~10 Hz
     {
         lastLabelsMs = now;
+        proc.checkSamplerLimit();
         sidePanel.refresh();
 
         const bool playing = proc.isPlaying();
@@ -459,6 +461,7 @@ bool SlicerAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         }
         case 'a': proc.setParam ("boxSpeed", proc.getParam ("boxSpeed") > 0.0f ? 0.0f : 0.5f); return true;
         case 'g': toggleGuides(); return true;
+        case 's': proc.toggleSampler(); return true;
         case 'c': showPanel (! panelVisible); return true;
         default: break;
     }
