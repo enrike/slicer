@@ -660,6 +660,8 @@ void SlicerAudioProcessor::loadSampleFiles (const juce::Array<juce::File>& files
                 activateSample (activateLoaded >= 0 ? activateLoaded : 0);
             }
         }
+        else if (activateIndexAfterLoad == kKeepActiveSample && lastIndex >= 0 && getActiveIndex() >= 0)
+            postStatus ("\"" + files.getLast().getFileName() + "\" added to the samples.");
         else if (activateIndexAfterLoad >= 0)  activateSample (activateIndexAfterLoad);
         else if (lastIndex >= 0)               activateSample (lastIndex);
         --pendingLoads;
@@ -1162,7 +1164,8 @@ void SlicerAudioProcessor::stopSampler()
     const juce::File f = recorder.stop();
     ++samplerVersion;
     if (f.existsAsFile())
-        loadSampleFiles ({ f });   // added to the library like a loaded file, and made the active sample
+        // added to the library like a loaded file; made the active sample if the card says so
+        loadSampleFiles ({ f }, recMakeActive ? -1 : kKeepActiveSample);
     else if (wasWaiting)
         postStatus ("Nothing recorded: the signal never reached the Start at level.");
 }
@@ -1210,6 +1213,7 @@ void SlicerAudioProcessor::writeState (juce::MemoryBlock& destData)
     // SAMPLING card settings: plugin state only, not sessions (same as Lauki)
     state.setProperty ("recSource", slicer::kRecSourceIds[(int) recSource()], nullptr);
     state.setProperty ("recThreshold", recThresholdDb(), nullptr);
+    state.setProperty ("recMakeActive", recMakeActive, nullptr);
 
     {
         const juce::ScopedLock sl (sessionsLock);
@@ -1283,6 +1287,7 @@ void SlicerAudioProcessor::readState (const void* data, int sizeInBytes)
     }
     recorder.thresholdDb = juce::jlimit (slicer::kRecThresholdOff, 0.0f,
                                          (float) (double) state.getProperty ("recThreshold", slicer::kRecThresholdOff));
+    recMakeActive = (bool) state.getProperty ("recMakeActive", true);
     ++samplerVersion;
 
     if (state.hasProperty ("sessions"))

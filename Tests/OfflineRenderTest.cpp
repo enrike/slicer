@@ -546,6 +546,21 @@ int main (int argc, char** argv)
             check (s->name == "rec-003.wav" && s->buffer.getNumChannels() == 2 && s->buffer.getMagnitude (0, 0, s->buffer.getNumSamples()) > 0.05f,
                    "Slicer output sampled in stereo, with the sound that was playing");
 
+        // "Make it the active sample" off: only added to the list
+        sp->recMakeActive = false;
+        sp->setRecThresholdDb (slicer::kRecThresholdOff);
+        sp->setRecSource (slicer::RecSource::Input1);
+        sp->startSampler();
+        renderInput (10, 0.3f);
+        sp->stopSampler();
+        waitFor ([&] { return libSize() == 4 && ! sp->isLoadingSamples(); });
+        check (libSize() == 4 && sp->getActiveSample() != nullptr && sp->getActiveSample()->name == "rec-003.wav"
+                   && sp->getLibrary()[3]->name == "rec-004.wav" && sp->getStatus() == "\"rec-004.wav\" added to the samples.",
+               "Make it the active sample off: only added to the list (" + sp->getStatus() + ")");
+        sp->removeSample (3);
+        recDir.getChildFile ("rec-004.wav").deleteFile();
+        sp->recMakeActive = true;
+
         // Start at never reached
         sp->setRecSource (slicer::RecSource::Input12);
         sp->setRecThresholdDb (-30.0f);
@@ -574,16 +589,18 @@ int main (int argc, char** argv)
         // the card's settings are in the plugin state, not in sessions
         sp->setRecSource (slicer::RecSource::Input2);
         sp->setRecThresholdDb (-20.0f);
+        sp->recMakeActive = false;
         juce::MemoryBlock st;
         sp->getStateInformation (st);
         auto back = std::make_unique<SlicerAudioProcessor>();
         back->setStateInformation (st.getData(), (int) st.getSize());
-        check (back->recSource() == slicer::RecSource::Input2 && std::abs (back->recThresholdDb() + 20.0f) < 1e-4f,
-               "source and Start at survive save / restore of the state");
+        check (back->recSource() == slicer::RecSource::Input2 && std::abs (back->recThresholdDb() + 20.0f) < 1e-4f
+                   && ! back->recMakeActive, "source, Start at and Make it the active sample survive save / restore of the state");
         check (! sp->snapshotSession().hasProperty ("recSource"), "sessions do not carry the sampling settings");
         waitFor ([&] { return ! back->isLoadingSamples(); });
 
         // the card while sampling, at the default window size
+        sp->recMakeActive = true;
         sp->setRecSource (slicer::RecSource::Output);
         sp->setRecThresholdDb (-24.0f);
         sp->setParam ("play", 1.0f);

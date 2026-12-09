@@ -12,8 +12,8 @@ Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.m
   - JACK on Linux in the Standalone (guide template: `JUCE_JACK=1`, flag `jackChecked`, `preferJack`).
     Tested here with `jackd -n test -d dummy`: one client `Slicer` with `in_1/2`, `out_1/2`; with no
     server it stays on ALSA.
-  - SAMPLING card, same as Lauki's (`Source/SampleRecorder.*`), without "Into selected pad": the new sample
-    goes to the library and becomes the active one. Shortcut **R** as in Lauki; Scramble Layers moved to **L**.
+  - SAMPLING card, same as Lauki's (`Source/SampleRecorder.*`), with "Make it the active sample" (ON/OFF) in place of
+    "Into selected pad". Shortcut **R** as in Lauki; Scramble Layers moved to **L**.
   - Compact right panel: fits at 1280 x 780 without scrolling (test "the right panel fits..."). See
     DECISIONS "Look" and "Sampling".
   - Tests: Sampling section in SlicerTest; input-bus checks in SlicerHostTest (LV2 and VST3).

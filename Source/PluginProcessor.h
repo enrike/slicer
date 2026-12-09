@@ -169,6 +169,7 @@ public:
     /** Loads files on a background thread. replaceLibrary: once they are loaded they replace the
         whole library in one go (sessions); otherwise they are added to it. */
     void loadSampleFiles (const juce::Array<juce::File>& files, int activateIndexAfterLoad = -1, bool replaceLibrary = false);
+    static constexpr int kKeepActiveSample = -2;        // activateIndexAfterLoad: add only (unless nothing is active)
     void activateSample (int libraryIndex);
     void clearLibrary();
     /** Removes one sample from the library (its file stays on disk). If it was the active one, the
@@ -234,6 +235,7 @@ public:
     juce::File recordingsFolder() const;
     juce::File nextRecordingFile() const;
     juce::File recordingsDir;                           // tests: overrides ~/Music/Slicer/recordings
+    bool recMakeActive = true;                          // "Make it the active sample"; off = only added to the list
     std::atomic<int> samplerVersion { 0 };              // bumped when the source / threshold / state change
 
     //==============================================================================

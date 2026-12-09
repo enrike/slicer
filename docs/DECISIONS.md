@@ -58,7 +58,8 @@ behave the same. Add a line whenever something new is decided.
 - SAMPLING card between Layers & Movement and Settings: title | meter (-60...+6 dBFS, amber mark = Start at) |
   READY / WAITING / ● REC m:ss.s; Source menu (Input 1, Input 2, Input 1+2, Slicer output, Input + Slicer output);
   Start at slider (all the way left = off); button "● Sample (R)" / "■ Stop (R)" (blinks) / "Waiting… (R to cancel)".
-  No "Into selected pad" (Slicer has no pads): the new sample is added to the library and becomes the active one.
+  Instead of Lauki's "Into selected pad": a "Make it the active sample" OFF/ON row (default ON): ON = the new
+  sample becomes the active one; OFF = only added to the list (active anyway if there was none). Plugin state.
 - Shortcut **R** in every app (Lauki had it first; ixi-juce-guide §3). Scramble Layers moved from R to **L**
   (L = Layers, next to N = Nodes). Rec WAV in the top bar stays as it is.
 - Files: `~/Music/Slicer/recordings/rec-NNN.wav`, 32-bit float, max 1 minute; loaded like an imported file, so

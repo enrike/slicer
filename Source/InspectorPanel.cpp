@@ -155,7 +155,7 @@ public:
                  &hLayers, &layersLbl, &layersCombo, &bounceBadge, &bounceSeg,
                  &hRandom, &rndWhite, &rndBlack, &rndGrey, &rndWhiteGrey, &rndBox, &rndAll,
                  &hNodes, &boxSpeedLbl, &boxSpeed, &boxSpeedVal,
-                 &hSampling, &recMeter, &recBadge, &recSourceLbl, &recSourceCombo, &recStartLbl, &recThreshold, &recStartVal, &recBtn,
+                 &hSampling, &recMeter, &recBadge, &recSourceLbl, &recSourceCombo, &recStartLbl, &recThreshold, &recStartVal, &recActiveLbl, &recActiveSeg, &recBtn,
                  &hSettings, &sessionLbl, &sessionCombo, &removeBtn, &saveBtn, &importBtn, &newBtn, &resetBtn,
                  &pitchLbl, &pitchVal, &pitchRange, &pitchScaleL, &pitchScaleC, &pitchScaleR,
                  &gridLbl, &gridCombo, &scaleCombo, &bgLbl, &bgSwatch, &guidesBtn })
@@ -305,6 +305,15 @@ public:
         {
             if (updating) return;
             proc.setRecThresholdDb ((float) recThreshold.getValue());
+        };
+        recActiveLbl.setText ("Make it the active sample");
+        recActiveLbl.setTooltip ("On: the new sample becomes the active one and plays at once. "
+                                 "Off: it is only added to the list of samples");
+        recActiveSeg.onChange = [this, status] (bool on)
+        {
+            proc.recMakeActive = on;
+            ++proc.samplerVersion;
+            status (on ? "New samples become the active sample." : "New samples are only added to the list.");
         };
         recBtn.setTooltip ("Start / stop sampling (R)");
         recBtn.onClick = [this] { proc.toggleSampler(); tickSampler (true); };
@@ -512,6 +521,7 @@ public:
             recSourceCombo.setEnabled (! proc.isSamplerActive());
             const float thr = proc.recThresholdDb();
             if (! recThreshold.isMouseButtonDown()) recThreshold.setValue (thr, juce::dontSendNotification);
+            recActiveSeg.setState (proc.recMakeActive);
             recStartVal.setText (thr <= slicer::kRecThresholdOff + 0.5f ? juce::String ("off") : juce::String (juce::roundToInt (thr)) + " dB");
             tickSampler (true);
         }
@@ -528,7 +538,7 @@ public:
         // "compact" (short windows) tightens it a little more.
         const int pad = 6;
         const int cardPadX = 8, cardPadY = compact ? 6 : 8;
-        const int mt = compact ? 4 : 5, sec = compact ? 8 : 11, gapCards = compact ? 5 : 6;
+        const int mt = compact ? 3 : 5, sec = compact ? 6 : 11, gapCards = compact ? 5 : 6;
         const int rowH = 22, smallH = 20, btnH = compact ? 20 : 22, bigBtnH = compact ? 22 : 24;
         const int waveH = 26;
 
@@ -661,6 +671,10 @@ public:
             place (recStartVal, row.removeFromRight (44));
             place (recThreshold, row.reduced (4, 0));
             y += smallH + mt;
+            row = { x0, y, w, smallH };
+            place (recActiveSeg, row.removeFromRight (recActiveSeg.getIdealWidth()));
+            place (recActiveLbl, row);
+            y += smallH + mt;
             place (recBtn, { x0, y, w, bigBtnH });
             y += bigBtnH;
         }
@@ -688,7 +702,7 @@ public:
             auto row = juce::Rectangle<int> (x0, y, w, 15);
             place (pitchVal, row.removeFromRight (110));
             place (pitchLbl, row);
-            y += 17;
+            y += compact ? 16 : 17;
             place (pitchRange, { x0, y, w, 18 }); y += 20;
             row = { x0, y, w, 13 };
             place (pitchScaleL, row.removeFromLeft (w / 3));
@@ -761,7 +775,7 @@ private:
             hNodes { "Control Nodes & Axis Lock" }, hSettings { "Settings" }, hSampling { "Sampling" };
     Badge rateBadge, durBadge, bounceBadge, recBadge;
     RecMeter recMeter;
-    TextItem recSourceLbl { lblFont() }, recStartLbl { lblFont() }, recStartVal { mono (10.0f), slate700, juce::Justification::centredRight };
+    TextItem recSourceLbl { lblFont() }, recStartLbl { lblFont() }, recActiveLbl { lblFont() }, recStartVal { mono (10.0f), slate700, juce::Justification::centredRight };
     juce::ComboBox recSourceCombo;
     juce::Slider recThreshold;
     StyledButton recBtn { "Sample (R)", StyledButton::danger(), 10.5f };
@@ -792,6 +806,7 @@ private:
     StyledButton axisBtn[3][2] { { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } },
                                  { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } },
                                  { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } } };
+    SegmentedToggle recActiveSeg { "OFF", "ON", blue };
     SegmentedToggle revSeg { "OFF", "ON", amber }, invSeg { "OFF", "ON", blue }, bounceSeg { "WARP", "BOUNCE", green };
     RegionComponent region;
     PitchRangeComponent pitchRange;
