@@ -61,7 +61,7 @@ void stopIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
 const std::vector<std::pair<juce::String, juce::String>>& hintItems()
 {
     static const std::vector<std::pair<juce::String, juce::String>> items {
-        { "Space", " Play/Stop" }, { u8 ("1" SLICER_ENDASH "8"), " Mute" }, { "R", " Shuffle boxes" },
+        { "Space", " Play/Stop" }, { u8 ("1" SLICER_ENDASH "8"), " Mute" }, { "L", " Shuffle boxes" },
         { "N", " Shuffle nodes" }, { "A", " Auto" }, { "G", " Guides" }, { "C", " Panel" }
     };
     return items;
@@ -451,7 +451,8 @@ bool SlicerAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     }
     switch (ch)
     {
-        case 'r': proc.randomizeBoxes(); status ("Layers scrambled."); return true;
+        case 'l': proc.randomizeBoxes(); status ("Layers scrambled."); return true;
+        case 'r': proc.toggleSampler(); return true;   // R = Sampling, same key as Lauki
         case 'n':
         {
             bool any = false;
@@ -461,7 +462,6 @@ bool SlicerAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         }
         case 'a': proc.setParam ("boxSpeed", proc.getParam ("boxSpeed") > 0.0f ? 0.0f : 0.5f); return true;
         case 'g': toggleGuides(); return true;
-        case 's': proc.toggleSampler(); return true;
         case 'c': showPanel (! panelVisible); return true;
         default: break;
     }

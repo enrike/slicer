@@ -250,7 +250,7 @@ public:
         rndBlack.setTooltip ("Scramble the Black node (Len)");
         rndGrey.setTooltip ("Scramble the Grey node (Rate)");
         rndWhiteGrey.setTooltip ("Scramble the White and Grey nodes together");
-        rndBox.setTooltip ("Scramble the layer boxes (R)");
+        rndBox.setTooltip ("Scramble the layer boxes (L)");
         rndAll.setTooltip ("Scramble the layer boxes and all control nodes together");
 
         const char* names[3] = { "White", "Black", "Grey" };
@@ -306,7 +306,7 @@ public:
             if (updating) return;
             proc.setRecThresholdDb ((float) recThreshold.getValue());
         };
-        recBtn.setTooltip ("Start / stop sampling (S)");
+        recBtn.setTooltip ("Start / stop sampling (R)");
         recBtn.onClick = [this] { proc.toggleSampler(); tickSampler (true); };
 
         // ---- settings ----
@@ -399,19 +399,19 @@ public:
         {
             recBadge.set (u8 ("\xe2\x97\x8f REC ") + t, Badge::Tone::bad);
             recBtn.setStyle (StyledButton::rec());
-            recBtn.setButtonText (u8 (recBlink ? "\xe2\x96\xa0 Stop (S)" : "   Stop (S)"));
+            recBtn.setButtonText (u8 (recBlink ? "\xe2\x96\xa0 Stop (R)" : "   Stop (R)"));
         }
         else if (st == slicer::SampleRecorder::State::Waiting)
         {
             recBadge.set ("WAITING", Badge::Tone::warn);
             recBtn.setStyle (StyledButton::active());
-            recBtn.setButtonText (u8 ("Waiting\xe2\x80\xa6 (S to cancel)"));
+            recBtn.setButtonText (u8 ("Waiting\xe2\x80\xa6 (R to cancel)"));
         }
         else
         {
             recBadge.set ("READY", Badge::Tone::neutral);
             recBtn.setStyle (StyledButton::danger());
-            recBtn.setButtonText (u8 ("\xe2\x97\x8f Sample (S)"));
+            recBtn.setButtonText (u8 ("\xe2\x97\x8f Sample (R)"));
         }
         const bool active = st != slicer::SampleRecorder::State::Idle;
         if (recSourceCombo.isEnabled() == active) recSourceCombo.setEnabled (! active);
@@ -602,7 +602,7 @@ public:
         separator();
         place (hRandom, { x0, y, w, 14 }); y += 17;
         {
-            // White | Black | Grey | White+Grey, then Layers (R) | All (Layers + Control)
+            // White | Black | Grey | White+Grey, then Layers (L) | All (Layers + Control)
             const int g = 5, cw = (w - 3 * g) / 4;
             place (rndWhite, { x0, y, cw, btnH });
             place (rndBlack, { x0 + (cw + g), y, cw, btnH });
@@ -764,7 +764,7 @@ private:
     TextItem recSourceLbl { lblFont() }, recStartLbl { lblFont() }, recStartVal { mono (10.0f), slate700, juce::Justification::centredRight };
     juce::ComboBox recSourceCombo;
     juce::Slider recThreshold;
-    StyledButton recBtn { "Sample (S)", StyledButton::danger(), 10.5f };
+    StyledButton recBtn { "Sample (R)", StyledButton::danger(), 10.5f };
     TextItem libraryCount, regionLbl { lblFont() }, inLbl { mono (9.0f), muted }, lenLbl { mono (9.0f), muted, juce::Justification::centred },
              outLbl { mono (9.0f), muted, juce::Justification::centredRight }, revLbl { lblFont() }, invLbl { lblFont() },
              layersLbl { lblFont() }, boxSpeedLbl { lblFont() }, boxSpeedVal { mono (10.0f), slate700, juce::Justification::centredRight },
@@ -780,7 +780,7 @@ private:
                  rndBlack { "Black", StyledButton::normal(), 10.0f, true },
                  rndGrey { "Grey", StyledButton::normal(), 10.0f, true },
                  rndWhiteGrey { "White+Grey", StyledButton::normal(), 10.0f, true },
-                 rndBox { "Layers (R)", StyledButton::normal(), 10.0f, true },
+                 rndBox { "Layers (L)", StyledButton::normal(), 10.0f, true },
                  rndAll { "All (Layers + Control)", StyledButton::dark(), 10.0f, true },
                  saveBtn { "Save", StyledButton::dark(), 10.0f }, importBtn { "Import", StyledButton::normal(), 10.0f },
                  guidesBtn { "Hide Guides (G)", StyledButton::normal(), 10.0f };
