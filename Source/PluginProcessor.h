@@ -171,6 +171,10 @@ public:
     void loadSampleFiles (const juce::Array<juce::File>& files, int activateIndexAfterLoad = -1, bool replaceLibrary = false);
     void activateSample (int libraryIndex);
     void clearLibrary();
+    /** Removes one sample from the library (its file stays on disk). If it was the active one, the
+        next one (or the previous, if it was the last) becomes active and playback goes on; with
+        no sample left it stops, like clearLibrary(). */
+    void removeSample (int libraryIndex);
     juce::ReferenceCountedArray<SampleData> getLibrary() const;
     int getActiveIndex() const;
     SampleData::Ptr getActiveSample() const;

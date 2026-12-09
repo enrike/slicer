@@ -72,7 +72,7 @@ std::vector<Block> helpBlocks()
         { Kind::li, "**Box speed** moves the boxes automatically; the switch below it chooses what happens at the edges: **BOUNCE** reflects them, **WARP** wraps them around to the other side." },
         { Kind::li, "**Scramble** shuffles the White, Black or Grey node, the layer boxes, or everything. The **X / Y** buttons lock a control node's axis so dragging and randomising leave it alone." },
         { Kind::h3, "Samples" },
-        { Kind::li, "Pick the active sample from the list; **delete all samples** asks for a second click (\"Sure?\") before emptying the library." },
+        { Kind::li, "Pick the active sample from the list. **delete** removes the sample shown in the list from the library (the next one starts playing in its place) and **delete all** empties the library; both ask for a second click (\"Sure?\") and leave the files on disk." },
         { Kind::li, "**Region (Start / Len)**: drag the dark handles to set start and end, drag between them to shift the region, double-click between them to reset to the full sample." },
         { Kind::li, "**Reverse** plays every slice backwards; **Invert Pan** swaps left and right." },
         { Kind::h3, "Sampling" },

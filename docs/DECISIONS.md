@@ -46,6 +46,9 @@ behave the same. Add a line whenever something new is decided.
 - No bold text in the side panel. ixi logo (white + orange, no grey frame) next to the site
   link; no square before the app name.
 - Destructive actions: danger style, click twice ("Sure?", armed style, 3 s) — ConfirmButton.
+- Samples row (same as Lauki): `Load Sample(s)` (dark, rest of the width) | `delete` | `delete all` (ConfirmButton,
+  danger, a quarter of the width each, 6 px gaps). `delete` removes the sample shown in the menu from the library
+  (file kept); in Slicer the next one (or the previous) becomes active and playback goes on, none left = stop.
 - Compact right panel (as Lauki v0.3.0): every card fits at the default window size (1280 x 780) without
   scrolling; a tighter spacing is used only when the normal one does not fit. Region 26 px; Background and
   Hide Guides (G) share one row (the colour's hex is the swatch's tooltip); Reverse and Invert Pan share one row

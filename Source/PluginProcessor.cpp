@@ -713,6 +713,28 @@ void SlicerAudioProcessor::clearLibrary()
     ++libraryVersion;
 }
 
+void SlicerAudioProcessor::removeSample (int index)
+{
+    juce::String name;
+    int newActive = -1;
+    bool wasActive = false, nowEmpty = false;
+    {
+        const juce::ScopedLock sl (libraryLock);
+        if (! juce::isPositiveAndBelow (index, library.size())) return;
+        name = library[index]->name;
+        graveyard.add (library[index]);      // the audio thread may still play it
+        library.remove (index);
+        wasActive = index == activeIndex;
+        if (wasActive)            newActive = library.isEmpty() ? -1 : std::min (index, library.size() - 1);
+        else if (index < activeIndex) --activeIndex;
+        nowEmpty = library.isEmpty();
+    }
+    if (nowEmpty)                 clearLibrary();
+    else if (wasActive)           activateSample (newActive);
+    else                          ++libraryVersion;
+    postStatus ("Deleted \"" + name + "\" from the library.");
+}
+
 juce::ReferenceCountedArray<SampleData> SlicerAudioProcessor::getLibrary() const
 {
     const juce::ScopedLock sl (libraryLock);

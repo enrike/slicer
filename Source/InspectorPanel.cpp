@@ -149,7 +149,7 @@ public:
           boxSpeedAttachment (p.apvts, "boxSpeed", boxSpeed)
     {
         for (auto* c : std::initializer_list<juce::Component*> {
-                 &hSamples, &rateBadge, &libraryCount, &durBadge, &sampleCombo, &loadBtn, &deleteAllBtn,
+                 &hSamples, &rateBadge, &libraryCount, &durBadge, &sampleCombo, &loadBtn, &deleteBtn, &deleteAllBtn,
                  &regionLbl, &region, &inLbl, &lenLbl, &outLbl,
                  &revLbl, &revSeg, &invLbl, &invSeg,
                  &hLayers, &layersLbl, &layersCombo, &bounceBadge, &bounceSeg,
@@ -178,22 +178,18 @@ public:
         loadBtn.setIcon (uploadIcon);
         loadBtn.onClick = [this] { if (actions.loadSamples) actions.loadSamples(); };
         loadBtn.setTooltip ("Load one audio file, or select several to add them all");
-        deleteAllBtn.setTooltip ("Delete all samples loaded in the library");
-        deleteAllBtn.onClick = [this, status]
+        // Load Sample(s) | delete | delete all (same row as Lauki; both deletes ask twice, files stay on disk)
+        deleteBtn.setTooltip ("Remove the sample shown in the menu from the library (click twice to confirm; the file is kept)");
+        deleteBtn.onConfirm = [this]
+        {
+            const int idx = sampleCombo.getSelectedItemIndex();
+            if (idx >= 0) proc.removeSample (idx);
+        };
+        deleteAllBtn.setTooltip ("Remove every sample from the library (click twice to confirm; the files are kept)");
+        deleteAllBtn.onConfirm = [this, status]
         {
             const int count = proc.getLibrary().size();
             if (count == 0) return;
-            if (! clearArmed)
-            {
-                clearArmed = true;
-                const int gen = ++armGeneration;
-                deleteAllBtn.setButtonText ("Sure?");
-                deleteAllBtn.setStyle (StyledButton::armed());
-                juce::Component::SafePointer<Content> safe (this);
-                juce::Timer::callAfterDelay (3000, [safe, gen] { if (safe != nullptr && safe->armGeneration == gen) safe->disarm(); });
-                return;
-            }
-            disarm();
             proc.clearLibrary();
             status ("Deleted " + juce::String (count) + " sample" + (count == 1 ? "." : "s."));
         };
@@ -425,14 +421,6 @@ public:
         recBtn.repaint();
     }
 
-    void disarm()
-    {
-        clearArmed = false;
-        ++armGeneration;
-        deleteAllBtn.setButtonText ("delete all samples");
-        deleteAllBtn.setStyle (StyledButton::danger());
-    }
-
     void setSessions (const juce::StringArray& names, int selectedIndex)
     {
         const juce::ScopedValueSetter<bool> svs (updating, true);
@@ -463,7 +451,8 @@ public:
             if (active >= 0) sampleCombo.setSelectedItemIndex (active, juce::dontSendNotification);
             libraryCount.setText (juce::String (lib.size()) + " loaded");
             deleteAllBtn.setEnabled (lib.size() > 0);
-            if (lib.isEmpty() && clearArmed) disarm();
+            deleteBtn.setEnabled (active >= 0);
+            if (lib.isEmpty()) { deleteAllBtn.disarm(); deleteBtn.disarm(); }
         }
         const auto smp = proc.getActiveSample();
         if (smp != nullptr) durBadge.set (juce::String (smp->getDurationSeconds(), 2) + "s", Badge::Tone::info, false);
@@ -570,7 +559,9 @@ public:
             y += 16 + mt;
             place (sampleCombo, { x0, y, w, rowH }); y += rowH + mt;
             row = { x0, y, w, smallH };
-            rightAlign (row, deleteAllBtn, 118, 8);
+            const int small = (w - 12) / 4;
+            rightAlign (row, deleteAllBtn, small);
+            rightAlign (row, deleteBtn, small);
             place (loadBtn, row);
             y += smallH;
         }
@@ -757,8 +748,8 @@ public:
 private:
     SlicerAudioProcessor& proc;
     Actions actions;
-    bool updating = false, clearArmed = false;
-    int armGeneration = 0, lastLibraryVersion = -1, lastSamplerVersion = -1;
+    bool updating = false;
+    int lastLibraryVersion = -1, lastSamplerVersion = -1;
     double lastRecTick = 0, lastMeterMs = 0;
     bool recBlink = false;
     std::tuple<double, double, SampleData*> lastRegionSig { -1.0, -1.0, nullptr };
@@ -785,7 +776,6 @@ private:
     juce::ComboBox sampleCombo, layersCombo, gridCombo, scaleCombo;
     ReselectComboBox sessionCombo;
     StyledButton loadBtn { "Load Sample(s)", StyledButton::dark(), 10.0f },
-                 deleteAllBtn { "delete all samples", StyledButton::danger(), 10.0f },
                  rndWhite { "White", StyledButton::normal(), 10.0f, true },
                  rndBlack { "Black", StyledButton::normal(), 10.0f, true },
                  rndGrey { "Grey", StyledButton::normal(), 10.0f, true },
@@ -794,7 +784,9 @@ private:
                  rndAll { "All (Layers + Control)", StyledButton::dark(), 10.0f, true },
                  saveBtn { "Save", StyledButton::dark(), 10.0f }, importBtn { "Import", StyledButton::normal(), 10.0f },
                  guidesBtn { "Hide Guides (G)", StyledButton::normal(), 10.0f };
-    ConfirmButton resetBtn { "reset to default", StyledButton::danger(), 10.0f },
+    ConfirmButton deleteBtn { "delete", StyledButton::danger(), 10.0f },
+                  deleteAllBtn { "delete all", StyledButton::danger(), 10.0f },
+                  resetBtn { "reset to default", StyledButton::danger(), 10.0f },
                   newBtn { "new session", StyledButton::normal(), 10.0f };
     StyledButton removeBtn { u8 (SLICER_TIMES), StyledButton::danger(), 12.0f };   // no confirmation: the file is kept
     StyledButton axisBtn[3][2] { { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } },

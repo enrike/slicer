@@ -497,7 +497,7 @@ int main (int argc, char** argv)
         sp->startSampler();
         check (sp->recorder.getState() == slicer::SampleRecorder::State::Waiting, "with Start at: Sample waits for the signal");
         renderInput (10, 0.001f);   // -60 dB: below Start at
-        check (sp->recorder.getState() == slicer::SampleRecorder::State::Waiting && sp->recorder.recordedSeconds() == 0.0,
+        check (sp->recorder.getState() == slicer::SampleRecorder::State::Waiting && sp->recorder.recordedSeconds() < 1.0e-9,
                "quiet input: still waiting, nothing written");
         renderInput (47, 0.5f);     // ~0.5 s of sound
         check (sp->recorder.getState() == slicer::SampleRecorder::State::Recording, "the signal crosses Start at: recording");
@@ -604,6 +604,24 @@ int main (int argc, char** argv)
         ed.reset();
         sp->stopSampler();
         waitFor ([&] { return ! sp->isLoadingSamples() && libSize() == 5; });
+
+        // delete (one sample) next to delete all
+        {
+            sp->activateSample (4);
+            sp->setParam ("play", 1.0f);
+            const auto active = sp->getActiveSample();
+            sp->removeSample (0);
+            check (libSize() == 4 && sp->getActiveSample() == active && sp->getActiveIndex() == 3
+                       && sp->getStatus() == "Deleted \"rec-001.wav\" from the library.",
+                   "delete: another sample goes, the active one stays (" + sp->getStatus() + ")");
+            sp->removeSample (3);
+            check (libSize() == 3 && sp->getActiveIndex() == 2 && sp->getActiveSample() != active && sp->isPlaying(),
+                   "delete the active sample: the previous one takes over and keeps playing");
+            check (recDir.getChildFile ("rec-001.wav").existsAsFile(), "delete keeps the file on disk");
+            for (int i = 0; i < 3; ++i) sp->removeSample (0);
+            renderInput (4, 0.0f);
+            check (libSize() == 0 && sp->getActiveSample() == nullptr && ! sp->isPlaying(), "delete the last one: empty, stopped");
+        }
     }
 
     std::cout << "Editor" << std::endl;
