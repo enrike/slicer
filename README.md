@@ -26,6 +26,8 @@ LV2 / AU plugin inside a DAW, on Windows, macOS and Linux.
   stereo image.
 - **Sessions** store the whole state, samples included, and you can switch between them while playing
   without stopping the sound.
+- **Sampling** records an audio input, Slicer's own output or both into a new sample (up to 1 minute), which
+  is added to the library and starts playing at once. **Start at** waits for the sound before recording.
 - **Rec WAV** records what you hear to a WAV file. In a DAW, the main settings are automatable parameters.
 
 Press **Help** in the app for the full description of every control.
@@ -88,9 +90,10 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
 | File | Contents |
 |------|----------|
 | `Source/SlicerModel.h` | Pure maths ported 1:1 from the JS (`sl`, `getRate`, pitch ↔ Y mapping, snap, bounce/warp) |
-| `Source/PluginProcessor.*` | Audio engine (8 looping voices = `AudioBufferSourceNode` + `StereoPannerNode`), parameters, sample library, JSON sessions, WAV recording, plugin state |
+| `Source/PluginProcessor.*` | Audio engine (8 looping voices = `AudioBufferSourceNode` + `StereoPannerNode`), parameters, sample library, JSON sessions, WAV recording, Sampling, plugin state |
+| `Source/SampleRecorder.*` | Sampling recorder (input / output into `Music/Slicer/recordings/rec-NNN.wav`), same as Lauki's |
 | `Source/FieldComponent.*` | The 2D control field (canvas): layers, nodes, links, guides, marquee, HUD |
-| `Source/InspectorPanel.*` | Right panel: Samples / Layers & Movement / Settings |
+| `Source/InspectorPanel.*` | Right panel: Samples / Layers & Movement / Sampling / Settings |
 | `Source/Widgets.*` | VU meter, region waveform, pitch range |
 | `Source/PluginEditor.*` | Top bar, layout, shortcuts, file dialogs, sessions |
 | `Source/UiKit.h` | The web version's palette, buttons, badges and LookAndFeel |
@@ -116,6 +119,10 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
   "new session" starts from scratch: it removes the loaded samples and goes back to the default settings.
 * The standalone "Options" menu only has the audio/MIDI settings (custom `Source/StandaloneApp.cpp`); saving,
   loading and resetting is done in the Session section.
+* On Linux the standalone app uses JACK (also PipeWire's JACK) the first time it finds a JACK server running, so it
+  shows up as one client with its inputs and outputs; a device chosen later in Audio/MIDI Settings always wins.
+* Sampling (not in the web version): the standalone app opens the sound card's inputs for it; as a plugin the
+  input bus starts disabled and the host may enable it (the AU has none). The input is never sent to the output.
 * Stopping does a 30 ms fade-out (the web version cuts dry).
 * When a slice moves away from its playhead (control node dragged, Scramble, automation, session switch,
   Region), the playhead jumps into the new slice after 40 ms with a 10 ms crossfade. In the web version it

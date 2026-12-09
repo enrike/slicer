@@ -61,7 +61,7 @@ void stopIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
 const std::vector<std::pair<juce::String, juce::String>>& hintItems()
 {
     static const std::vector<std::pair<juce::String, juce::String>> items {
-        { "Space", " Play/Stop" }, { u8 ("1" SLICER_ENDASH "8"), " Mute" }, { "R", " Shuffle boxes" },
+        { "Space", " Play/Stop" }, { u8 ("1" SLICER_ENDASH "8"), " Mute" }, { "L", " Shuffle boxes" },
         { "N", " Shuffle nodes" }, { "A", " Auto" }, { "G", " Guides" }, { "C", " Panel" }
     };
     return items;
@@ -323,6 +323,7 @@ void SlicerAudioProcessorEditor::timerCallback()
         vu.update (now, vuDt, toDb (proc.peakL.exchange (0.0f)), toDb (proc.peakR.exchange (0.0f)));
         peakL.setValue (vu.getMax (0));
         peakR.setValue (vu.getMax (1));
+        sidePanel.tickSampler();
     }
 
     // colours are regenerated whenever the layer layout is rebuilt (like rebuildBoxesForCount)
@@ -347,6 +348,7 @@ void SlicerAudioProcessorEditor::timerCallback()
     if (now - lastLabelsMs >= 96.0)   // labels / inspector at ~10 Hz
     {
         lastLabelsMs = now;
+        proc.checkSamplerLimit();
         sidePanel.refresh();
 
         const bool playing = proc.isPlaying();
@@ -449,7 +451,8 @@ bool SlicerAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     }
     switch (ch)
     {
-        case 'r': proc.randomizeBoxes(); status ("Layers scrambled."); return true;
+        case 'l': proc.randomizeBoxes(); status ("Layers scrambled."); return true;
+        case 'r': proc.toggleSampler(); return true;   // R = Sampling, same key as Lauki
         case 'n':
         {
             bool any = false;

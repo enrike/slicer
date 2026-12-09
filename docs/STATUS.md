@@ -5,20 +5,24 @@ Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.m
 ## Where things are (2026-12-09)
 
 - Latest release: **v0.2.1** (https://github.com/enrike/slicer/releases/tag/v0.2.1), tag on
-  `main` a2208c8. CMake version 0.2.1. It includes:
-  - Toasts instead of the status line (`Source/Toast.h`, same as Lauki / the guide), PR #12.
-  - Pitch grid (PR #15): "Grid" selector Off / Cents / Scale / Harmonic + Scale selector with
-    SonicPen's 9 scales; only the Grey node snaps, boxes (volume) never; Scale / Harmonic
-    quantise every layer's pitch. See DECISIONS "Pitch grid". Tested by the user on Linux.
-  - CI only when needed (PR #14 + #16), same as the shared guide (enrike/ixi-juce-guide PR #5).
-- `main` has no open work; no unmerged branches worth keeping (old branches can be deleted).
+  `main` a2208c8. CMake version 0.2.1. It includes toasts (PR #12), the pitch grid (PR #15) and CI only
+  when needed (PR #14 + #16). `main` = 8d52a3b (PR #17 added this file).
+- Branch **`standalone-jack-sampling`** (local commits, not pushed yet), asked by the owner after Lauki
+  v0.3.0 / ixi-juce-guide PR #6:
+  - JACK on Linux in the Standalone (guide template: `JUCE_JACK=1`, flag `jackChecked`, `preferJack`).
+    Tested here with `jackd -n test -d dummy`: one client `Slicer` with `in_1/2`, `out_1/2`; with no
+    server it stays on ALSA.
+  - SAMPLING card, same as Lauki's (`Source/SampleRecorder.*`), with "Make it the active sample" (ON/OFF) in place of
+    "Into selected pad". Shortcut **R** as in Lauki; Scramble Layers moved to **L**.
+  - Compact right panel: fits at 1280 x 780 without scrolling (test "the right panel fits..."). See
+    DECISIONS "Look" and "Sampling".
+  - Tests: Sampling section in SlicerTest; input-bus checks in SlicerHostTest (LV2 and VST3).
+  - Next: owner tries the Linux build (push when asked), then "mergea". A release (v0.3.0?) only if asked.
 
 ## Pending / ideas
 
-- **Pitch grid in Lauki**: the user wants it there too ("aquí y en lauki"). Not sent yet: when
-  the user confirms, send the Lauki session the spec (DECISIONS "Pitch grid" + `SlicerModel.h`
-  `kScales` / `snapToScale` / `snapToHarmonic` / `quantisePitch`). Lauki's pitch model may differ
-  (ask that session first). The scale list and snap could move to the guide as a template.
+- ~~Pitch grid in Lauki~~: already done there in Lauki v0.2.0, same design (Lauki docs/STATUS.md). Nothing
+  to send. The scale list and snap could still move to the guide as a template.
 - Possible later: a Key / "sample is in" root offset for the Scale grid; just-intonation grid.
 - CPU (asked 2026-12-07): antialiasing cannot be turned off in JUCE's software renderer and
   path rasterisation is only ~8–10 % of the paint time (5–10 % of one core at 15 fps). If CPU
@@ -32,6 +36,8 @@ Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.m
 - The clone is shallow and single-branch: fetch other branches with an explicit refspec
   (`git fetch --depth=30 origin +refs/heads/X:refs/remotes/origin/X`) and add it to
   `remote.origin.fetch` before `push -u`, or the upstream is not set.
+- The LV2 host test prints `error: (string):1:4: bad verb` 3 times per round: it also happens on `main`
+  (v0.2.1), comes from the host side (JUCE's LV2 host / serd) and the test passes. Not investigated.
 - Artifact zips cannot be downloaded from the session (blob host blocked by the proxy); the
   user downloads them. `perf` works with `/usr/lib/linux-tools-*/perf` (apt `linux-tools-generic`).
 - Other sessions: Lauki 2, SonicPen, Interactive TX 2 (find ids with list_sessions). Messages

@@ -41,6 +41,10 @@ public:
     /** Pulls the current processor state into the widgets (call periodically). */
     void refresh();
     void setSessions (const juce::StringArray& names, int selectedIndex);
+    /** SAMPLING card meter, state badge and button (call at the meter rate). */
+    void tickSampler();
+    /** True when every card fits in the panel's height (no scroll bar). */
+    bool fitsWithoutScrolling() const;
 
     void paint (juce::Graphics&) override;
     void resized() override;

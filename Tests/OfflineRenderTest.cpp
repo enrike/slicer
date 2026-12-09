@@ -22,6 +22,7 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "Widgets.h"
+#include "InspectorPanel.h"
 #include "Toast.h"
 #include <sys/resource.h>
 #include <thread>
@@ -450,6 +451,194 @@ int main (int argc, char** argv)
                    && proc->getLayerCount() == 8, "reset to default restores parameters and view");
         check (proc->getActiveSample() != nullptr && proc->sessions.size() == 2 && proc->isPlaying() == (proc->getParam ("play") > 0.5f),
                "reset keeps samples and the session list");
+    }
+
+    std::cout << "Sampling" << std::endl;
+    {
+        // SAMPLING card (same as Lauki's). Outside the Standalone the input bus starts disabled.
+        auto sp = std::make_unique<SlicerAudioProcessor>();
+        const auto recDir = outDir.getChildFile ("recordings");
+        recDir.deleteRecursively();
+        sp->recordingsDir = recDir;
+        sp->prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> blk (2, 512);
+        juce::MidiBuffer midi;
+        juce::int64 phase = 0;
+        auto renderInput = [&] (int blocks, float amp)
+        {
+            for (int b = 0; b < blocks; ++b)
+            {
+                for (int i = 0; i < blk.getNumSamples(); ++i, ++phase)
+                {
+                    const float v = amp * std::sin (2.0f * juce::MathConstants<float>::pi * 220.0f * (float) phase / 48000.0f);
+                    blk.setSample (0, i, v); blk.setSample (1, i, v);
+                }
+                sp->processBlock (blk, midi);
+            }
+        };
+        auto libSize = [&] { return sp->getLibrary().size(); };
+        auto waitLoaded = [&] (int n) { waitFor ([&] { return libSize() == n && ! sp->isLoadingSamples() && sp->getActiveSample() != nullptr; }); };
+
+        auto* inBus = sp->getBus (true, 0);
+        check (inBus != nullptr && ! inBus->isEnabled() && sp->getTotalNumInputChannels() == 0,
+               "plugin: the input bus exists and starts disabled");
+        renderInput (1, 0.5f);
+        sp->setRecSource (slicer::RecSource::Input1);
+        sp->startSampler();
+        check (! sp->isSamplerActive() && sp->getStatus().startsWith ("No audio input"),
+               "no input: an input source refuses to start (" + sp->getStatus() + ")");
+
+        sp->releaseResources();
+        check (inBus != nullptr && inBus->enable (true) && sp->getTotalNumInputChannels() == 2, "the host can enable a stereo input");
+        sp->prepareToPlay (48000.0, 512);
+        renderInput (1, 0.0f);   // the recorder learns how many inputs there are
+        sp->setRecSource (slicer::RecSource::Input12);
+        sp->setRecThresholdDb (-30.0f);
+        sp->startSampler();
+        check (sp->recorder.getState() == slicer::SampleRecorder::State::Waiting, "with Start at: Sample waits for the signal");
+        renderInput (10, 0.001f);   // -60 dB: below Start at
+        check (sp->recorder.getState() == slicer::SampleRecorder::State::Waiting && sp->recorder.recordedSeconds() < 1.0e-9,
+               "quiet input: still waiting, nothing written");
+        renderInput (47, 0.5f);     // ~0.5 s of sound
+        check (sp->recorder.getState() == slicer::SampleRecorder::State::Recording, "the signal crosses Start at: recording");
+        {
+            float l = 0, r = 0; sp->recorder.takePeaks (l, r);
+            check (l > 0.4f && l < 0.6f, "the meter reads the input (" + juce::String (l, 2) + ")");
+        }
+        check (blk.getMagnitude (0, 512) < 1.0e-6f, "the input does not reach the output");
+        sp->stopSampler();
+        check (! sp->isSamplerActive(), "stopped");
+        waitLoaded (1);
+        if (auto s = sp->getActiveSample())
+        {
+            check (s->file == recDir.getChildFile ("rec-001.wav") && s->name == "rec-001.wav",
+                   "saved as recordings/rec-001.wav and made the active sample: " + s->file.getFullPathName());
+            check (s->buffer.getNumChannels() == 2 && std::abs (s->getDurationSeconds() - 47 * 512 / 48000.0) < 0.02,
+                   "stereo, starts at the crossing (+pre-roll): " + juce::String (s->getDurationSeconds(), 3) + " s");
+            std::unique_ptr<juce::AudioFormatReader> rd (juce::WavAudioFormat().createReaderFor (new juce::FileInputStream (s->file), true));
+            check (rd != nullptr && rd->usesFloatingPointData && rd->bitsPerSample == 32, "32-bit float WAV");
+        }
+        else check (false, "the recording is loaded");
+
+        sp->setRecThresholdDb (slicer::kRecThresholdOff);
+        sp->setRecSource (slicer::RecSource::Input2);
+        sp->startSampler();
+        check (sp->recorder.getState() == slicer::SampleRecorder::State::Recording, "Start at off: samples at once");
+        sp->setRecSource (slicer::RecSource::Output);
+        check (sp->recSource() == slicer::RecSource::Input2, "the source is fixed while sampling");
+        renderInput (20, 0.25f);
+        sp->stopSampler();
+        waitLoaded (2);
+        check (sp->getActiveSample() != nullptr && sp->getActiveSample()->name == "rec-002.wav"
+                   && sp->getActiveSample()->buffer.getNumChannels() == 1, "Input 2 gives a mono rec-002");
+
+        // Slicer's own output (rec-002 playing)
+        sp->setParam ("play", 1.0f);
+        renderInput (20, 0.0f);
+        sp->setRecSource (slicer::RecSource::Output);
+        sp->startSampler();
+        renderInput (60, 0.0f);
+        sp->stopSampler();
+        sp->setParam ("play", 0.0f);
+        renderInput (10, 0.0f);
+        waitLoaded (3);
+        if (auto s = sp->getActiveSample())
+            check (s->name == "rec-003.wav" && s->buffer.getNumChannels() == 2 && s->buffer.getMagnitude (0, 0, s->buffer.getNumSamples()) > 0.05f,
+                   "Slicer output sampled in stereo, with the sound that was playing");
+
+        // "Make it the active sample" off: only added to the list
+        sp->recMakeActive = false;
+        sp->setRecThresholdDb (slicer::kRecThresholdOff);
+        sp->setRecSource (slicer::RecSource::Input1);
+        sp->startSampler();
+        renderInput (10, 0.3f);
+        sp->stopSampler();
+        waitFor ([&] { return libSize() == 4 && ! sp->isLoadingSamples(); });
+        check (libSize() == 4 && sp->getActiveSample() != nullptr && sp->getActiveSample()->name == "rec-003.wav"
+                   && sp->getLibrary()[3]->name == "rec-004.wav" && sp->getStatus() == "\"rec-004.wav\" added to the samples.",
+               "Make it the active sample off: only added to the list (" + sp->getStatus() + ")");
+        sp->removeSample (3);
+        recDir.getChildFile ("rec-004.wav").deleteFile();
+        sp->recMakeActive = true;
+
+        // Start at never reached
+        sp->setRecSource (slicer::RecSource::Input12);
+        sp->setRecThresholdDb (-30.0f);
+        sp->startSampler();
+        renderInput (10, 0.0f);
+        sp->stopSampler();
+        check (! sp->isLoadingSamples() && libSize() == 3 && sp->getStatus().startsWith ("Nothing recorded")
+                   && ! recDir.getChildFile ("rec-004.wav").exists(), "nothing recorded: told, no file, nothing loaded");
+
+        // the 1 minute limit: writing stops at 60 s, then the timer stops it and loads it
+        sp->setRecThresholdDb (slicer::kRecThresholdOff);
+        sp->startSampler();
+        for (int i = 0; i < 120 && ! sp->recorder.reachedLimit(); ++i)
+        {
+            renderInput (60, 0.1f);          // ~0.64 s per round, so the writer thread keeps up
+            juce::Thread::sleep (15);
+        }
+        check (std::abs (sp->recorder.recordedSeconds() - slicer::kRecMaxSeconds) < 0.001,
+               "sampling stops writing at the limit (" + juce::String (sp->recorder.recordedSeconds(), 3) + " s)");
+        sp->checkSamplerLimit();
+        waitLoaded (4);
+        check (! sp->isSamplerActive() && sp->getActiveSample() != nullptr
+                   && std::abs (sp->getActiveSample()->getDurationSeconds() - slicer::kRecMaxSeconds) < 0.001,
+               "at the limit it stops by itself and loads the sample");
+
+        // the card's settings are in the plugin state, not in sessions
+        sp->setRecSource (slicer::RecSource::Input2);
+        sp->setRecThresholdDb (-20.0f);
+        sp->recMakeActive = false;
+        juce::MemoryBlock st;
+        sp->getStateInformation (st);
+        auto back = std::make_unique<SlicerAudioProcessor>();
+        back->setStateInformation (st.getData(), (int) st.getSize());
+        check (back->recSource() == slicer::RecSource::Input2 && std::abs (back->recThresholdDb() + 20.0f) < 1e-4f
+                   && ! back->recMakeActive, "source, Start at and Make it the active sample survive save / restore of the state");
+        check (! sp->snapshotSession().hasProperty ("recSource"), "sessions do not carry the sampling settings");
+        waitFor ([&] { return ! back->isLoadingSamples(); });
+
+        // the card while sampling, at the default window size
+        sp->recMakeActive = true;
+        sp->setRecSource (slicer::RecSource::Output);
+        sp->setRecThresholdDb (-24.0f);
+        sp->setParam ("play", 1.0f);
+        sp->startSampler();
+        renderInput (40, 0.0f);
+        std::unique_ptr<juce::AudioProcessorEditor> ed (sp->createEditor());
+        ed->setSize (1280, 780);
+        InspectorPanel* panel = nullptr;
+        for (auto* c : ed->getChildren())
+            if ((panel = dynamic_cast<InspectorPanel*> (c)) != nullptr) break;
+        check (panel != nullptr && panel->fitsWithoutScrolling(), "the right panel fits at the default size (1280 x 780) without scrolling");
+        if (panel != nullptr) { renderInput (4, 0.0f); panel->tickSampler(); }
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        auto shot = outDir.getChildFile ("sampling.png");
+        shot.deleteFile();
+        juce::FileOutputStream fos (shot);
+        juce::PNGImageFormat().writeImageToStream (img, fos);
+        ed.reset();
+        sp->stopSampler();
+        waitFor ([&] { return ! sp->isLoadingSamples() && libSize() == 5; });
+
+        // delete (one sample) next to delete all
+        {
+            sp->activateSample (4);
+            sp->setParam ("play", 1.0f);
+            const auto active = sp->getActiveSample();
+            sp->removeSample (0);
+            check (libSize() == 4 && sp->getActiveSample() == active && sp->getActiveIndex() == 3
+                       && sp->getStatus() == "Deleted \"rec-001.wav\" from the library.",
+                   "delete: another sample goes, the active one stays (" + sp->getStatus() + ")");
+            sp->removeSample (3);
+            check (libSize() == 3 && sp->getActiveIndex() == 2 && sp->getActiveSample() != active && sp->isPlaying(),
+                   "delete the active sample: the previous one takes over and keeps playing");
+            check (recDir.getChildFile ("rec-001.wav").existsAsFile(), "delete keeps the file on disk");
+            for (int i = 0; i < 3; ++i) sp->removeSample (0);
+            renderInput (4, 0.0f);
+            check (libSize() == 0 && sp->getActiveSample() == nullptr && ! sp->isPlaying(), "delete the last one: empty, stopped");
+        }
     }
 
     std::cout << "Editor" << std::endl;

@@ -95,7 +95,10 @@ lack of capacity: "Re-run failed jobs" fixes it.
 - `Source/PluginEditor.*` — top bar, keyboard, file choosers, sessions UI, standalone window
   tweaks (maximise button, restore size).
 - `Source/StandaloneApp.cpp` — custom standalone app (JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP):
-  its Options menu only has Audio/MIDI settings; state save/load/reset lives in Session.
+  its Options menu only has Audio/MIDI settings; state save/load/reset lives in Session; on Linux it switches
+  to JACK once if a server answers (ixi-juce-guide §4). Test it with `jackd -n test -d dummy` (see the guide).
+- `Source/SampleRecorder.*` — SAMPLING card recorder (same as Lauki's); driven by the processor
+  (`startSampler` / `stopSampler`, `captureInput` before the output is written, `process` after the master gain).
 - `Source/FieldComponent.*` — the 2D field (cached background/foreground images,
   signature-based redraw, playhead strips, animation fps throttle).
 - `Source/InspectorPanel.*`, `Source/Widgets.*`, `Source/UiKit.h`, `Source/HelpOverlay.*`.

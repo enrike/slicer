@@ -22,6 +22,7 @@
 
 #include <JuceHeader.h>
 #include "SlicerModel.h"
+#include "SampleRecorder.h"
 #include <map>
 #include <condition_variable>
 #include <thread>
@@ -67,6 +68,7 @@ class SlicerAudioProcessor : public juce::AudioProcessor,
 {
 public:
     SlicerAudioProcessor();
+    static BusesProperties makeBuses();                 // stereo out + the SAMPLING card's input
     ~SlicerAudioProcessor() override;
 
     //==============================================================================
@@ -167,8 +169,13 @@ public:
     /** Loads files on a background thread. replaceLibrary: once they are loaded they replace the
         whole library in one go (sessions); otherwise they are added to it. */
     void loadSampleFiles (const juce::Array<juce::File>& files, int activateIndexAfterLoad = -1, bool replaceLibrary = false);
+    static constexpr int kKeepActiveSample = -2;        // activateIndexAfterLoad: add only (unless nothing is active)
     void activateSample (int libraryIndex);
     void clearLibrary();
+    /** Removes one sample from the library (its file stays on disk). If it was the active one, the
+        next one (or the previous, if it was the last) becomes active and playback goes on; with
+        no sample left it stops, like clearLibrary(). */
+    void removeSample (int libraryIndex);
     juce::ReferenceCountedArray<SampleData> getLibrary() const;
     int getActiveIndex() const;
     SampleData::Ptr getActiveSample() const;
@@ -210,6 +217,26 @@ public:
     bool isRecording() const                            { return activeWriter.load() != nullptr; }
     juce::Time getRecordingStartTime() const            { return recordingStart; }
     static juce::String makeWavFileName (juce::Time t);
+
+    //==============================================================================
+    // SAMPLING card (same as Lauki's): records an input, Slicer's output or both into
+    // ~/Music/Slicer/recordings/rec-NNN.wav; on stop the file is added to the library like a
+    // loaded file and becomes the active sample. Message thread, except the recorder's audio side.
+    slicer::SampleRecorder recorder;
+    slicer::RecSource recSource() const                 { return (slicer::RecSource) recorder.source.load(); }
+    void setRecSource (slicer::RecSource s);            // ignored while sampling (the file's channels depend on it)
+    float recThresholdDb() const                        { return recorder.thresholdDb.load(); }
+    void setRecThresholdDb (float db);                  // slicer::kRecThresholdOff = start at once
+    bool isSamplerActive() const                        { return recorder.getState() != slicer::SampleRecorder::State::Idle; }
+    void toggleSampler();
+    void startSampler();
+    void stopSampler();
+    void checkSamplerLimit();                           // stops at kRecMaxSeconds (called by the timers)
+    juce::File recordingsFolder() const;
+    juce::File nextRecordingFile() const;
+    juce::File recordingsDir;                           // tests: overrides ~/Music/Slicer/recordings
+    bool recMakeActive = true;                          // "Make it the active sample"; off = only added to the list
+    std::atomic<int> samplerVersion { 0 };              // bumped when the source / threshold / state change
 
     //==============================================================================
     // Real-time feedback for the UI

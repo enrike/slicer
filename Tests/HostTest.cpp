@@ -99,6 +99,32 @@ void runFormat (juce::AudioPluginFormat& format, const juce::File& bundle, const
     auto plugin = format.createInstanceFromDescription (*types[0], 44100.0, 512, error);
     check (plugin != nullptr, format.getName() + " instance created " + error);
     if (plugin == nullptr) return;
+    {
+        // SAMPLING card: an optional stereo input that the host can enable; it is never heard
+        const auto layout = plugin->getBusesLayout();
+        const bool hasIn = plugin->getBusCount (true) == 1 && layout.getMainInputChannelSet().isDisabled();
+        check (hasIn, format.getName() + ": optional audio input, disabled by default");
+        auto withIn = layout;
+        if (plugin->getBusCount (true) == 1) withIn.inputBuses.getReference (0) = juce::AudioChannelSet::stereo();
+        const bool enabled = plugin->getBusCount (true) == 1 && plugin->setBusesLayout (withIn)
+                             && plugin->getTotalNumInputChannels() == 2;
+        check (enabled, format.getName() + ": the host can enable the stereo input");
+        if (enabled)
+        {
+            plugin->prepareToPlay (44100.0, 512);
+            juce::AudioBuffer<float> b (2, 512);
+            juce::MidiBuffer mb;
+            float leak = 0;
+            for (int k = 0; k < 8; ++k)
+            {
+                for (int ch = 0; ch < 2; ++ch) juce::FloatVectorOperations::fill (b.getWritePointer (ch), 0.5f, 512);
+                plugin->processBlock (b, mb);
+                leak = std::max (leak, b.getMagnitude (0, 512));
+            }
+            check (leak < 1.0e-6f, format.getName() + ": the input does not reach the output");
+            plugin->releaseResources();
+        }
+    }
     plugin->enableAllBuses();
     plugin->prepareToPlay (44100.0, 512);
 
