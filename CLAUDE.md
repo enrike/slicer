@@ -34,6 +34,11 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
   (`https://github.com/enrike/slicer/actions/runs/<run>/artifacts/<id>`, from
   `gh api repos/enrike/slicer/actions/runs/<run>/artifacts`) and the run page.
 
+## Handoff
+
+`docs/STATUS.md`: current state, pending work and session-environment notes. Read it at the start
+of a session and update it before the session ends.
+
 ## Working with the Lauki session
 
 Lauki (enrike/Lauki) is developed in another Claude session; the two apps share design and
