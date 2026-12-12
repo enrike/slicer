@@ -2,23 +2,18 @@
 
 Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.md.
 
-## Where things are (2026-12-09)
+## Where things are (2026-12-12)
 
-- Latest release: **v0.2.1** (https://github.com/enrike/slicer/releases/tag/v0.2.1), tag on
-  `main` a2208c8. CMake version 0.2.1. It includes toasts (PR #12), the pitch grid (PR #15) and CI only
-  when needed (PR #14 + #16). `main` = 8d52a3b (PR #17 added this file).
-- Merged in `main` (PR #18, 7ab1a93), released as **v0.3.0** (CMake 0.3.0) once the owner tags it:
-  - JACK on Linux in the Standalone (guide template: `JUCE_JACK=1`, flag `jackChecked`, `preferJack`).
-    Tested here with `jackd -n test -d dummy`: one client `Slicer` with `in_1/2`, `out_1/2`; with no
-    server it stays on ALSA.
-  - SAMPLING card, same as Lauki's (`Source/SampleRecorder.*`), with "Make it the active sample" (ON/OFF)
-    in place of "Into selected pad". Shortcut **R** as in Lauki; Scramble Layers moved to **L**.
-  - Samples row `Load Sample(s) | delete | delete all` as in Lauki (`removeSample`).
-  - Compact right panel: fits at 1280 x 780 without scrolling (test "the right panel fits..."; only 2 px to
-    spare in compact mode: a new row needs room found elsewhere). See DECISIONS "Look" and "Sampling".
-  - Tests: Sampling and delete in SlicerTest; input-bus checks in SlicerHostTest (LV2 and VST3).
-  - Guide: ixi-juce-guide PR #7 (sample library row with delete; R = Sampling) merged.
-- Next: the owner tags `v0.3.0` on `main`; the tag build is the first build of these changes on Windows / macOS.
+- Latest release: **v0.3.0** (https://github.com/enrike/slicer/releases/tag/v0.3.0), tag on `main`
+  f42191c (PR #19). It includes JACK on Linux in the Standalone, the SAMPLING card (R; "Make it the
+  active sample"), the samples row `Load Sample(s) | delete | delete all`, the compact right panel
+  (fits at 1280 x 780 with only 2 px to spare: a new row needs room found elsewhere) and their tests.
+  See DECISIONS "Look" and "Sampling".
+- Merged in `main` (PR #20), to be released as **v0.3.1** (CMake 0.3.1) once the owner tags it:
+  the Load sample(s) chooser lists every extension in lower and upper case (on Linux zenity/kdialog
+  match patterns case-sensitively, so `RIDED0.WAV` did not show; found by the SpinDrum session).
+  Guide: ixi-juce-guide PR #8 (same rule in §3).
+- Next: the owner tags `v0.3.1` on `main`.
 
 ## Pending / ideas
 
