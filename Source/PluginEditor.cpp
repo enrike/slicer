@@ -536,7 +536,8 @@ void SlicerAudioProcessorEditor::filesDropped (const juce::StringArray& files, i
 
 void SlicerAudioProcessorEditor::chooseSampleFiles()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Load sample(s)", lastDirectory, "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+    // Both cases: on Linux zenity/kdialog match the patterns case-sensitively (RIDED0.WAV).
+    chooser = std::make_unique<juce::FileChooser> ("Load sample(s)", lastDirectory, "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.WAV;*.AIF;*.AIFF;*.FLAC;*.OGG;*.MP3");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                               | juce::FileBrowserComponent::canSelectMultipleItems,
                           [this] (const juce::FileChooser& fc)
