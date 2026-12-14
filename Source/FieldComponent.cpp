@@ -320,24 +320,30 @@ void FieldComponent::paintForeground (juce::Graphics& g)
         g.fillRectList (mutedDots);
     }
 
-    // layer boxes
-    for (int i = 0; i < nLayers; ++i)
-    {
-        const auto& b = proc.boxes[(size_t) i];
-        const float x = b.x.load() * W, y = b.y.load() * H;
-        const float a = proc.isMuted (i) ? 0.35f : 1.0f;
-        g.setColour (layerColour (i, a));
-        g.fillRect (x - 5, y - 5, 10.0f, 10.0f);
-        if (selected.count (i) > 0)
+    // layer boxes: unselected first, selected on top (ixi-juce-guide §3 selection mark)
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < nLayers; ++i)
         {
-            g.setColour (juce::Colour (0xff1d4ed8).withAlpha (a));
-            g.drawRect (x - 9, y - 9, 18.0f, 18.0f, 2.0f);
-            g.setColour (juce::Colours::white.withAlpha (a));
-            g.drawRect (x - 7, y - 7, 14.0f, 14.0f, 1.0f);
+            const bool isSel = selected.count (i) > 0;
+            if (isSel != (pass == 1))
+                continue;
+            const auto& b = proc.boxes[(size_t) i];
+            const float x = b.x.load() * W, y = b.y.load() * H;
+            const float a = proc.isMuted (i) ? 0.35f : 1.0f;
+            const juce::Rectangle<float> r (x - 5, y - 5, 10.0f, 10.0f);
+            g.setColour (layerColour (i, a));
+            g.fillRect (r);
+            if (isSel)
+            {
+                // separate frame: 1 px blue 3 px outside the box, 1 px white just inside it
+                g.setColour (juce::Colour (0xff2563eb).withAlpha (a));
+                g.drawRect (r.expanded (3.0f), 1.0f);
+                g.setColour (juce::Colours::white.withAlpha (a));
+                g.drawRect (r.expanded (2.0f), 1.0f);
+            }
+            g.setColour (kInk.withAlpha (a));
+            g.drawText (juce::String (i), juce::Rectangle<float> (x + 7, y + 3, 30, 14), juce::Justification::topLeft);
         }
-        g.setColour (kInk.withAlpha (a));
-        g.drawText (juce::String (i), juce::Rectangle<float> (x + 7, y + 3, 30, 14), juce::Justification::topLeft);
-    }
 
     // control nodes (+ red axis-lock marks)
     for (int i = 0; i < 3; ++i)

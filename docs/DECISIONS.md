@@ -53,6 +53,9 @@ behave the same. Add a line whenever something new is decided.
   scrolling; a tighter spacing is used only when the normal one does not fit. Region 26 px; Background and
   Hide Guides (G) share one row (the colour's hex is the swatch's tooltip); Reverse and Invert Pan share one row
   (no FORWARD / NORMAL badges); the Layers menu sits on the LAYERS & MOVEMENT title row; Scramble in two rows.
+- Selection mark (common rule, ixi-juce-guide §3): a frame separate from the box, never its own border:
+  1 px blue #2563eb 3 px outside the 10 px box, 1 px white just inside it; the same for one or many; selected
+  boxes are drawn on top. Slicer keeps the muted fade on the frame too.
 
 ## Sampling (same card as Lauki's)
 - SAMPLING card between Layers & Movement and Settings: title | meter (-60...+6 dBFS, amber mark = Start at) |
