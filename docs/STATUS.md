@@ -2,18 +2,19 @@
 
 Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.md.
 
-## Where things are (2026-12-12)
+## Where things are (2026-12-15)
 
-- Latest release: **v0.3.0** (https://github.com/enrike/slicer/releases/tag/v0.3.0), tag on `main`
-  f42191c (PR #19). It includes JACK on Linux in the Standalone, the SAMPLING card (R; "Make it the
-  active sample"), the samples row `Load Sample(s) | delete | delete all`, the compact right panel
-  (fits at 1280 x 780 with only 2 px to spare: a new row needs room found elsewhere) and their tests.
-  See DECISIONS "Look" and "Sampling".
-- Merged in `main` (PR #20), to be released as **v0.3.1** (CMake 0.3.1) once the owner tags it:
-  the Load sample(s) chooser lists every extension in lower and upper case (on Linux zenity/kdialog
-  match patterns case-sensitively, so `RIDED0.WAV` did not show; found by the SpinDrum session).
-  Guide: ixi-juce-guide PR #8 (same rule in §3).
-- Next: the owner tags `v0.3.1` on `main`.
+- Latest release: **v0.3.1** (https://github.com/enrike/slicer/releases/tag/v0.3.1), tag on `main`
+  ff293fd (PR #21): the Load sample(s) chooser lists every extension in lower and upper case (PR #20).
+  v0.3.0 brought JACK on Linux in the Standalone, the SAMPLING card, the samples row with `delete` and the
+  compact right panel (fits at 1280 x 780 with only 2 px to spare). See DECISIONS "Look" and "Sampling".
+- Branch `selection-mark` (pushed, Linux build OK, not merged): the common selection mark from the guide.
+- Branch `windows-runtime` (local): a friend's Windows DAW did not list the VST3. The v0.3.1 Windows
+  binaries (VST3 and .exe) were linked against the dynamic MSVC runtime (MSVCP140 / VCRUNTIME140(_1).dll):
+  on a PC without the Visual C++ Redistributable the DLL does not load and the DAW skips it silently.
+  Fix: `CMAKE_MSVC_RUNTIME_LIBRARY` static (as Lauki), the Package step fails if a Windows binary still
+  names those DLLs, `.lib` / `.exp` link leftovers removed from the zip, README "Installing the plugins".
+  Needs a full build (workflow_dispatch) to check on Windows, then a v0.3.2.
 
 ## Pending / ideas
 

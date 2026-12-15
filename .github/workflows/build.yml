@@ -96,7 +96,15 @@ jobs:
           for d in $FORMATS; do
             if [ -d "$SRC/$d" ]; then cp -R "$SRC/$d" "dist/$PKG/"; fi
           done
+          rm -f "dist/$PKG/VST3/"*.lib "dist/$PKG/VST3/"*.exp   # MSVC link leftovers, not part of the plugin
           cp LICENSE README.md "dist/$PKG/"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # Static C++ runtime: nothing may depend on the Visual C++ Redistributable.
+            for f in "dist/$PKG/Standalone/Slicer.exe" "dist/$PKG/VST3/Slicer.vst3/Contents/x86_64-win/Slicer.vst3"; do
+              [ ! -f "$f" ] && continue
+              if grep -aqiE 'VCRUNTIME140|MSVCP140' "$f"; then echo "::error::$f needs the VC++ runtime DLLs"; exit 1; fi
+            done
+          fi
           cd dist
           case "$RUNNER_OS" in
             macOS)   ditto -c -k --keepParent "$PKG" "$PKG.zip" ;;   # keeps bundle symlinks

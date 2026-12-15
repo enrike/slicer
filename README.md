@@ -38,6 +38,20 @@ Press **Help** in the app for the full description of every control.
 | macOS    | Standalone (.app), VST3, AU (universal arm64 + x86_64 in CI) |
 | Linux    | Standalone, VST3, LV2 |
 
+### Installing the plugins
+
+Download the zip for your system from the [Releases](https://github.com/enrike/slicer/releases) page and copy the
+**whole** plugin folder (`Slicer.vst3` is a folder, not a single file):
+
+| Platform | VST3 | Other |
+|----------|------|-------|
+| Windows  | `C:\Program Files\Common Files\VST3\` | |
+| macOS    | `~/Library/Audio/Plug-Ins/VST3/` | AU: `Slicer.component` to `~/Library/Audio/Plug-Ins/Components/` |
+| Linux    | `~/.vst3/` | LV2: `Slicer.lv2` to `~/.lv2/` |
+
+Then let the DAW rescan its plugins. Slicer is an **instrument** (VST3 category Instrument / Sampler), so it is
+listed with the instruments or generators, not with the audio effects; it is 64-bit only.
+
 ## Building
 
 Requirements: CMake ≥ 3.22, a C++17 compiler (VS 2022, Xcode 14+, GCC 11+/Clang 14+).
