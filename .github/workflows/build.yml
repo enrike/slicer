@@ -3,7 +3,7 @@ name: Build
 # Builds only when needed. A push to a work branch (only done when the user wants to try a
 # build) builds the Linux Standalone, without plugins or tests (the full tests run in the Claude
 # session). Pushes to main and pull requests build nothing. v* tags and manual runs ("Run
-# workflow") build every format on Linux, macOS and Windows, with the tests on Linux; a v* tag also
+# workflow") build every format on Linux, macOS and Windows, with the tests on Linux and pluginval on all three; a v* tag also
 # publishes a GitHub Release with one zip per platform (only if the three build). Pushes that only
 # touch documentation are skipped (path filters do not apply to tags).
 
@@ -83,6 +83,24 @@ jobs:
           mkdir -p build/test-output build/host-output
           xvfb-run -a sh -c 'openbox >/dev/null 2>&1 & sleep 1; ./build/SlicerTest build/test-output'
           xvfb-run -a ./build/SlicerHostTest_artefacts/Release/SlicerHostTest build/Slicer_artefacts/Release build/host-output 25
+
+      - name: pluginval (VST3)
+        # Loads the VST3 like a DAW on each platform (same step as Lauki and the guide's template).
+        if: needs.plan.outputs.full == 'true'
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)   zipname=pluginval_Linux.zip;   exe=./pluginval ;;
+            Windows) zipname=pluginval_Windows.zip; exe=./pluginval.exe ;;
+            macOS)   zipname=pluginval_macOS.zip;   exe=./pluginval.app/Contents/MacOS/pluginval ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/pluginval" && cd "$RUNNER_TEMP/pluginval"
+          curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/latest/download/$zipname"
+          # the Windows runner has no unzip: 7z there
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -y pv.zip > /dev/null; else unzip -q -o pv.zip; fi
+          plugin="$GITHUB_WORKSPACE/build/Slicer_artefacts/Release/VST3/Slicer.vst3"
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a "$exe"); else run=("$exe"); fi
+          "${run[@]}" --strictness-level 5 --timeout-ms 300000 --validate "$plugin"
 
       - name: Package
         shell: bash
