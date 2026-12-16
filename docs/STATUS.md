@@ -4,19 +4,21 @@ Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.m
 
 ## Where things are (2026-12-16)
 
-- Latest release: **v0.3.1** (https://github.com/enrike/slicer/releases/tag/v0.3.1), tag on `main`
-  ff293fd (PR #21): the Load sample(s) chooser lists every extension in lower and upper case (PR #20).
-  v0.3.0 brought JACK on Linux in the Standalone, the SAMPLING card, the samples row with `delete` and the
-  compact right panel (fits at 1280 x 780 with only 2 px to spare). See DECISIONS "Look" and "Sampling".
-- To be released as **v0.3.2** (CMake 0.3.2) once the owner tags it:
-  - PR #22 (merged): a friend's Windows DAW did not list the VST3. v0.3.1's Windows binaries were linked
-    against the dynamic MSVC runtime (MSVCP140 / VCRUNTIME140(_1).dll); now static (as Lauki), and the
-    Package step fails if a Windows binary still names those DLLs. pluginval (VST3, strictness 5) now runs
-    on the three platforms in full builds and passes (run 49562210888). `.lib` / `.exp` removed from the
-    Windows zip; README "Installing the plugins". The friend's DAW is still unconfirmed (he probably had
-    the redistributable already): ask which DAW, where he copied it, and whether he looked among instruments.
-  - `selection-mark`: the common selection mark from the guide (merged before the version PR).
-- Next: the owner tags `v0.3.2` on `main`.
+- The repository is now **enrike/Slicer** (renamed from `enrike/slicer`; GitHub redirects the old name).
+- Latest release: **v0.3.2** (https://github.com/enrike/Slicer/releases/tag/v0.3.2), tag on `main`
+  0148443 (PR #24); tag build 49741106411, the three platforms and pluginval passed. It brings:
+  - PR #22: a friend's Windows DAW did not list the VST3. v0.3.1's Windows binaries were linked against
+    the dynamic MSVC runtime (MSVCP140 / VCRUNTIME140(_1).dll); now static (as Lauki), and the Package
+    step fails if a Windows binary still names those DLLs. pluginval (VST3, strictness 5) runs on the
+    three platforms in full builds. `.lib` / `.exp` removed from the Windows zip; README "Installing the
+    plugins". The friend's case is still unconfirmed (he probably had the redistributable already): if
+    v0.3.2 does not show either, ask which DAW, where he copied `Slicer.vst3`, and whether he looked
+    among the instruments.
+  - PR #23: the common selection mark from the guide (1 px blue #2563eb frame 3 px outside the box,
+    white inside, selected on top).
+- Earlier: v0.3.1 (chooser lists extensions in both cases), v0.3.0 (JACK, SAMPLING card, samples row
+  with `delete`, compact right panel with only 2 px to spare). See DECISIONS "Look" and "Sampling".
+- `main` has no open work.
 
 ## Pending / ideas
 

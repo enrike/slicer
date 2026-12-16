@@ -40,7 +40,7 @@ Press **Help** in the app for the full description of every control.
 
 ### Installing the plugins
 
-Download the zip for your system from the [Releases](https://github.com/enrike/slicer/releases) page and copy the
+Download the zip for your system from the [Releases](https://github.com/enrike/Slicer/releases) page and copy the
 **whole** plugin folder (`Slicer.vst3` is a folder, not a single file):
 
 | Platform | VST3 | Other |
