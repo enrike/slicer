@@ -78,7 +78,7 @@ On Linux JUCE 9 also needs `libxi-dev` (see the CI apt list).
 `.github/workflows/build.yml`: pushes to work branches build only the Linux Standalone (what the
 user tests; no plugins, no tests: the full tests run in the session). Pushes to `main` and pull
 requests build nothing. `v*` tags and manual runs build every format on the three platforms, with
-the tests on Linux; when the user asks for a full build, start it with
+the tests on Linux and pluginval (VST3) on the three; when the user asks for a full build, start it with
 `gh api -X POST repos/enrike/slicer/actions/workflows/build.yml/dispatches -f ref=<branch>`. Linux builds on
 `ubuntu-22.04` (older glibc, so the binaries also run on older distros; agreed with Lauki). The tag build is the
 release check: the Release is only published if the three platforms build. Documentation-only

@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 
+# Windows: static C++ runtime, so the plugin and the app load without the Visual C++ Redistributable
+# (with the default /MD a DAW silently skips the VST3 on a PC that lacks it). Must come before project().
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 project(Slicer VERSION 0.3.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
