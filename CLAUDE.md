@@ -16,8 +16,8 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
   merge ("mergea"…), open the pull request and merge it with `gh`; never merge without being
   told. Then update local `main` and start the next branch from it (merging builds nothing).
 - From these sessions `gh pr ...` / `gh release ...` fail (GraphQL is blocked): use the REST API,
-  e.g. `gh api repos/enrike/slicer/pulls -f title=... -f head=<branch> -f base=main -f body=...`,
-  `gh api -X PUT repos/enrike/slicer/pulls/<n>/merge`.
+  e.g. `gh api repos/enrike/Slicer/pulls -f title=... -f head=<branch> -f base=main -f body=...`,
+  `gh api -X PUT repos/enrike/Slicer/pulls/<n>/merge`.
 - Versions: `v0.x.y` until the app is considered finished (v1.0.0). Keep `project(... VERSION)`
   in CMakeLists.txt equal to the tag.
 - Releases: only when the user asks, from `main`. A `v*` tag builds the three platforms and the
@@ -31,8 +31,8 @@ field). Standalone + VST3 + LV2 (+ AU on macOS). License: GPL-3.0-or-later.
 - The user writes in Spanish; answer in Spanish.
 - After a UI change, show a screenshot crop of the affected area.
 - When a CI build the user should test finishes, give the download links: one per platform built
-  (`https://github.com/enrike/slicer/actions/runs/<run>/artifacts/<id>`, from
-  `gh api repos/enrike/slicer/actions/runs/<run>/artifacts`) and the run page.
+  (`https://github.com/enrike/Slicer/actions/runs/<run>/artifacts/<id>`, from
+  `gh api repos/enrike/Slicer/actions/runs/<run>/artifacts`) and the run page.
 
 ## Handoff
 
@@ -79,7 +79,7 @@ On Linux JUCE 9 also needs `libxi-dev` (see the CI apt list).
 user tests; no plugins, no tests: the full tests run in the session). Pushes to `main` and pull
 requests build nothing. `v*` tags and manual runs build every format on the three platforms, with
 the tests on Linux and pluginval (VST3) on the three; when the user asks for a full build, start it with
-`gh api -X POST repos/enrike/slicer/actions/workflows/build.yml/dispatches -f ref=<branch>`. Linux builds on
+`gh api -X POST repos/enrike/Slicer/actions/workflows/build.yml/dispatches -f ref=<branch>`. Linux builds on
 `ubuntu-22.04` (older glibc, so the binaries also run on older distros; agreed with Lauki). The tag build is the
 release check: the Release is only published if the three platforms build. Documentation-only
 changes (`docs/**`, `**.md`) are skipped. It can be started by hand ("Run workflow"), and on
