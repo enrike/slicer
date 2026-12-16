@@ -2,19 +2,21 @@
 
 Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.md.
 
-## Where things are (2026-12-15)
+## Where things are (2026-12-16)
 
 - Latest release: **v0.3.1** (https://github.com/enrike/slicer/releases/tag/v0.3.1), tag on `main`
   ff293fd (PR #21): the Load sample(s) chooser lists every extension in lower and upper case (PR #20).
   v0.3.0 brought JACK on Linux in the Standalone, the SAMPLING card, the samples row with `delete` and the
   compact right panel (fits at 1280 x 780 with only 2 px to spare). See DECISIONS "Look" and "Sampling".
-- Branch `selection-mark` (pushed, Linux build OK, not merged): the common selection mark from the guide.
-- Branch `windows-runtime` (local): a friend's Windows DAW did not list the VST3. The v0.3.1 Windows
-  binaries (VST3 and .exe) were linked against the dynamic MSVC runtime (MSVCP140 / VCRUNTIME140(_1).dll):
-  on a PC without the Visual C++ Redistributable the DLL does not load and the DAW skips it silently.
-  Fix: `CMAKE_MSVC_RUNTIME_LIBRARY` static (as Lauki), the Package step fails if a Windows binary still
-  names those DLLs, `.lib` / `.exp` link leftovers removed from the zip, README "Installing the plugins".
-  Needs a full build (workflow_dispatch) to check on Windows, then a v0.3.2.
+- To be released as **v0.3.2** (CMake 0.3.2) once the owner tags it:
+  - PR #22 (merged): a friend's Windows DAW did not list the VST3. v0.3.1's Windows binaries were linked
+    against the dynamic MSVC runtime (MSVCP140 / VCRUNTIME140(_1).dll); now static (as Lauki), and the
+    Package step fails if a Windows binary still names those DLLs. pluginval (VST3, strictness 5) now runs
+    on the three platforms in full builds and passes (run 49562210888). `.lib` / `.exp` removed from the
+    Windows zip; README "Installing the plugins". The friend's DAW is still unconfirmed (he probably had
+    the redistributable already): ask which DAW, where he copied it, and whether he looked among instruments.
+  - `selection-mark`: the common selection mark from the guide (merged before the version PR).
+- Next: the owner tags `v0.3.2` on `main`.
 
 ## Pending / ideas
 
