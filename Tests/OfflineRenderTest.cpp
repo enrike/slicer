@@ -678,6 +678,28 @@ int main (int argc, char** argv)
         }
         proc->setParam ("pitchGrid", 0.0f);
 
+        {
+            // no samples: the Sample menu reads "— Choose or import audio —" (ixi-juce-guide §3)
+            auto ep = std::make_unique<SlicerAudioProcessor>();
+            std::unique_ptr<juce::AudioProcessorEditor> eed (ep->createEditor());
+            eed->setSize (1280, 780);
+            bool emptyText = false;
+            std::function<void (juce::Component&)> find = [&] (juce::Component& c)
+            {
+                if (auto* cb = dynamic_cast<juce::ComboBox*> (&c))
+                    if (cb->getTextWhenNoChoicesAvailable() == juce::String::fromUTF8 ("\xe2\x80\x94 Choose or import audio \xe2\x80\x94"))
+                        emptyText = true;
+                for (auto* ch : c.getChildren()) find (*ch);
+            };
+            find (*eed);
+            check (emptyText, "empty Sample menu: \"Choose or import audio\"");
+            auto eimg = eed->createComponentSnapshot (eed->getLocalBounds(), true, 2.0f);
+            auto eshot = outDir.getChildFile ("empty.png");
+            eshot.deleteFile();
+            juce::FileOutputStream eos (eshot);
+            juce::PNGImageFormat().writeImageToStream (eimg, eos);
+        }
+
         ed->keyPressed (juce::KeyPress ('h', juce::ModifierKeys(), 'h'));
         auto helpImg = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
         auto helpShot = outDir.getChildFile ("help.png");

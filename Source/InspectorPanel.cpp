@@ -20,6 +20,7 @@
 
 #include "InspectorPanel.h"
 #include "Readouts.h"
+#include "RegionEditor.h"
 
 using namespace ui;
 
@@ -126,18 +127,6 @@ private:
     float xOf (float db) const { return 1.0f + (juce::jlimit (kMin, kMax, db) - kMin) / (kMax - kMin) * ((float) getWidth() - 2.0f); }
 };
 
-void uploadIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
-{
-    juce::Path p;
-    const float s = r.getWidth() / 24.0f;
-    auto P = [&] (float x, float y) { return juce::Point<float> (r.getX() + x * s, r.getY() + y * s); };
-    p.startNewSubPath (P (4, 16)); p.lineTo (P (4, 17)); p.quadraticTo (P (4, 20), P (7, 20));
-    p.lineTo (P (17, 20)); p.quadraticTo (P (20, 20), P (20, 17)); p.lineTo (P (20, 16));
-    p.startNewSubPath (P (16, 8)); p.lineTo (P (12, 4)); p.lineTo (P (8, 8));
-    p.startNewSubPath (P (12, 4)); p.lineTo (P (12, 16));
-    g.setColour (c);
-    g.strokePath (p, juce::PathStrokeType (2.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-}
 } // namespace
 
 //==============================================================================
@@ -145,12 +134,12 @@ class InspectorPanel::Content : public juce::Component
 {
 public:
     Content (SlicerAudioProcessor& p, Actions a)
-        : proc (p), actions (std::move (a)), region (p), pitchRange (p),
+        : proc (p), actions (std::move (a)), pitchRange (p),
           boxSpeedAttachment (p.apvts, "boxSpeed", boxSpeed)
     {
         for (auto* c : std::initializer_list<juce::Component*> {
-                 &hSamples, &rateBadge, &libraryCount, &durBadge, &sampleCombo, &loadBtn, &deleteBtn, &deleteAllBtn,
-                 &regionLbl, &region, &inLbl, &lenLbl, &outLbl,
+                 &hSamples, &rateBadge, &libraryCount, &durBadge, &sampleLbl, &sampleCombo, &loadBtn, &deleteBtn, &deleteAllBtn,
+                 &region,
                  &revLbl, &revSeg, &invLbl, &invSeg,
                  &hLayers, &layersLbl, &layersCombo, &bounceBadge, &bounceSeg,
                  &hRandom, &rndWhite, &rndBlack, &rndGrey, &rndWhiteGrey, &rndBox, &rndAll,
@@ -162,20 +151,19 @@ public:
             addAndMakeVisible (c);
 
         auto status = [this] (const juce::String& s) { if (actions.status) actions.status (s); };
-        region.onStatus = status;
         pitchRange.onStatus = status;
 
         // ---- samples ----
         libraryCount.setFont (mono (9.0f));
         libraryCount.setColour (slate400);
-        sampleCombo.setTextWhenNoChoicesAvailable (u8 (SLICER_EMDASH " No samples loaded " SLICER_EMDASH));
-        sampleCombo.setTextWhenNothingSelected (u8 (SLICER_EMDASH " No samples loaded " SLICER_EMDASH));
+        sampleLbl.setText ("Sample");
+        sampleCombo.setTextWhenNoChoicesAvailable (u8 (SLICER_EMDASH " Choose or import audio " SLICER_EMDASH));
+        sampleCombo.setTextWhenNothingSelected (u8 (SLICER_EMDASH " Choose or import audio " SLICER_EMDASH));
         sampleCombo.onChange = [this]
         {
             const int idx = sampleCombo.getSelectedItemIndex();
             if (! updating && idx >= 0 && idx != proc.getActiveIndex()) proc.activateSample (idx);
         };
-        loadBtn.setIcon (uploadIcon);
         loadBtn.onClick = [this] { if (actions.loadSamples) actions.loadSamples(); };
         loadBtn.setTooltip ("Load one audio file, or select several to add them all");
         // Load Sample(s) | delete | delete all (same row as Lauki; both deletes ask twice, files stay on disk)
@@ -194,10 +182,21 @@ public:
             status ("Deleted " + juce::String (count) + " sample" + (count == 1 ? "." : "s."));
         };
 
-        regionLbl.setText ("Region (Start / Len)");
-        region.setTooltip ("Drag the handles to set start / end; drag between handles to shift both; double-click between handles to reset");
-        inLbl.setFont (mono (9.0f)); outLbl.setFont (mono (9.0f));
-        lenLbl.setFont (mono (9.0f)); lenLbl.setColour (juce::Colour (0xff1d4ed8));
+        // Region (Start / End): the guide's RegionEditor; the values are the clipStart / clipEnd host parameters
+        region.editor.onGestureStart = [this] { proc.beginGesture ("clipStart"); proc.beginGesture ("clipEnd"); };
+        region.editor.onChange = [this] (float a, float b)
+        {
+            auto q = [] (float v) { return std::round (v * 1000.0f) / 1000.0f; };
+            proc.setParamInGesture ("clipStart", q (a));
+            proc.setParamInGesture ("clipEnd", q (b));
+        };
+        region.editor.onGestureEnd = [this]
+        {
+            proc.endGesture ("clipStart");
+            proc.endGesture ("clipEnd");
+            proc.relocateVoicesIntoLoop();    // playheads left outside the new region jump into it
+        };
+        region.editor.onReset = [status] { status (u8 ("Region reset to the whole sample (0% " SLICER_ENDASH " 100%).")); };
 
         revLbl.setText ("Reverse");
         revSeg.onChange = [this, status] (bool on)
@@ -344,7 +343,7 @@ public:
         saveBtn.setTooltip ("Save the session (settings and loaded samples) to a JSON file");
         importBtn.setTooltip ("Import Slicer JSON session(s): select one or several files");
 
-        pitchLbl.setText ("Vertical Pitch Range");
+        pitchLbl.setText ("Pitch Range");
         pitchVal.setFont (mono (10.0f));
         pitchRange.setTooltip (u8 ("Bottom = minimum \xc2\xb7 Top = maximum \xc2\xb7 Double-click: reset \xc2\xb1" "12 st"));
         for (auto* l : { &pitchScaleL, &pitchScaleC, &pitchScaleR }) l->setFont (mono (9.0f));
@@ -473,11 +472,12 @@ public:
         // region labels
         double c0, c1; slicer::clipBounds (mp, c0, c1);
         const double dur = smp != nullptr ? smp->getDurationSeconds() : 0.0;
-        inLbl.setText ("In " + juce::String (c0 * dur, 2) + "s (" + juce::String (juce::roundToInt (c0 * 100)) + "%)");
-        lenLbl.setText ("Len: " + juce::String ((c1 - c0) * dur, 2) + "s (" + juce::String (juce::roundToInt ((c1 - c0) * 100)) + "%)");
-        outLbl.setText ("Out " + juce::String (c1 * dur, 2) + "s (" + juce::String (juce::roundToInt (c1 * 100)) + "%)");
-        const auto regionSig = std::make_tuple (c0, c1, smp.get());
-        if (regionSig != lastRegionSig) { lastRegionSig = regionSig; region.repaint(); }
+        if (smp.get() != lastRegionSample)
+        {
+            lastRegionSample = smp.get();
+            region.editor.setPeaks (++regionPeaksKey, smp != nullptr ? smp->peaks : std::vector<float>{});
+        }
+        region.setValues ((float) c0, (float) c1, dur);
 
         revSeg.setState (reverse);
         const bool inv = proc.getParam ("invertPan") > 0.5f;
@@ -506,7 +506,7 @@ public:
         boxSpeedVal.setText (juce::String (proc.getParam ("boxSpeed"), 2));
 
         const int b = juce::roundToInt (proc.getParam ("pitchMin")), t = juce::roundToInt (proc.getParam ("pitchMax"));
-        pitchVal.setText ((b > 0 ? "+" : "") + juce::String (b) + u8 (" " SLICER_ARROW " ") + (t > 0 ? "+" : "") + juce::String (t) + " st");
+        pitchVal.setText ((b > 0 ? "+" : "") + juce::String (b) + " to " + (t > 0 ? "+" : "") + juce::String (t) + " st");
         if (std::make_pair (b, t) != lastPitchSig) { lastPitchSig = { b, t }; pitchRange.repaint(); }
 
         {
@@ -539,8 +539,7 @@ public:
         const int pad = 6;
         const int cardPadX = 8, cardPadY = compact ? 6 : 8;
         const int mt = compact ? 3 : 5, sec = compact ? 6 : 11, gapCards = compact ? 5 : 6;
-        const int rowH = 22, smallH = 20, btnH = compact ? 20 : 22, bigBtnH = compact ? 22 : 24;
-        const int waveH = 26;
+        const int rowH = 22, smallH = 20, comboH = compact ? 20 : 22, btnH = compact ? 20 : 22, bigBtnH = compact ? 22 : 24;
 
         cards.clear(); seps.clear(); swatches.clear();
         int y = pad;
@@ -567,7 +566,10 @@ public:
             row.removeFromLeft (6);
             place (rateBadge, row.removeFromLeft (rateBadge.getIdealWidth()).withSizeKeepingCentre (rateBadge.getIdealWidth(), 16));
             y += 16 + mt;
-            place (sampleCombo, { x0, y, w, rowH }); y += rowH + mt;
+            row = { x0, y, w, comboH };
+            place (sampleLbl, row.removeFromLeft (sampleLbl.getIdealWidth() + 4));
+            row.removeFromLeft (4);
+            place (sampleCombo, row); y += comboH + mt;
             row = { x0, y, w, smallH };
             const int small = (w - 12) / 4;
             rightAlign (row, deleteAllBtn, small);
@@ -576,15 +578,7 @@ public:
             y += smallH;
         }
         separator();
-        place (regionLbl, { x0, y, w, 15 }); y += 17;
-        place (region, { x0, y, w, waveH }); y += waveH + 2;
-        {
-            auto row = juce::Rectangle<int> (x0, y, w, 13);
-            place (inLbl, row.removeFromLeft (w / 3));
-            place (outLbl, row.removeFromRight (w / 3));
-            place (lenLbl, row);
-            y += 13;
-        }
+        place (region, { x0, y, w, ui::RegionSection::kHeight }); y += ui::RegionSection::kHeight;
         separator();
         {
             // Reverse [OFF|ON]   Invert Pan [OFF|ON], half the width each
@@ -662,10 +656,10 @@ public:
             const int bw = recBadge.getIdealWidth();
             place (recBadge, { x0 + w - bw, y, bw, 16 });
             y += 16 + mt;
-            auto row = juce::Rectangle<int> (x0, y, w, rowH);
+            auto row = juce::Rectangle<int> (x0, y, w, comboH);
             place (recSourceLbl, row.removeFromLeft (52));
             place (recSourceCombo, row);
-            y += rowH + mt;
+            y += comboH + mt;
             row = { x0, y, w, smallH };
             place (recStartLbl, row.removeFromLeft (52));
             place (recStartVal, row.removeFromRight (44));
@@ -766,21 +760,21 @@ private:
     int lastLibraryVersion = -1, lastSamplerVersion = -1;
     double lastRecTick = 0, lastMeterMs = 0;
     bool recBlink = false;
-    std::tuple<double, double, SampleData*> lastRegionSig { -1.0, -1.0, nullptr };
+    SampleData* lastRegionSample = reinterpret_cast<SampleData*> (1);   // not a real sample: set the peaks the first time
+    int regionPeaksKey = 0;
     std::pair<int, int> lastPitchSig { 999, 999 };
     std::vector<juce::Rectangle<int>> cards, swatches;
     std::vector<int> seps;
 
     Heading hSamples { "Samples" }, hLayers { "Layers & Movement" }, hRandom { "Scramble" },
-            hNodes { "Control Nodes & Axis Lock" }, hSettings { "Settings" }, hSampling { "Sampling" };
+            hNodes { "Control Nodes & Axis Lock" }, hSettings { "Settings & Sessions" }, hSampling { "Sampling" };
     Badge rateBadge, durBadge, bounceBadge, recBadge;
     RecMeter recMeter;
     TextItem recSourceLbl { lblFont() }, recStartLbl { lblFont() }, recActiveLbl { lblFont() }, recStartVal { mono (10.0f), slate700, juce::Justification::centredRight };
     juce::ComboBox recSourceCombo;
     juce::Slider recThreshold;
     StyledButton recBtn { "Sample (R)", StyledButton::danger(), 10.5f };
-    TextItem libraryCount, regionLbl { lblFont() }, inLbl { mono (9.0f), muted }, lenLbl { mono (9.0f), muted, juce::Justification::centred },
-             outLbl { mono (9.0f), muted, juce::Justification::centredRight }, revLbl { lblFont() }, invLbl { lblFont() },
+    TextItem libraryCount, sampleLbl { lblFont() }, revLbl { lblFont() }, invLbl { lblFont() },
              layersLbl { lblFont() }, boxSpeedLbl { lblFont() }, boxSpeedVal { mono (10.0f), slate700, juce::Justification::centredRight },
              sessionLbl { lblFont() }, pitchLbl { lblFont() }, pitchVal { mono (10.0f), slate700, juce::Justification::centredRight },
              pitchScaleL { mono (9.0f), muted }, pitchScaleC { mono (9.0f), muted, juce::Justification::centred },
@@ -808,7 +802,7 @@ private:
                                  { { "X", StyledButton::axis(), 9.0f, true }, { "Y", StyledButton::axis(), 9.0f, true } } };
     SegmentedToggle recActiveSeg { "OFF", "ON", blue };
     SegmentedToggle revSeg { "OFF", "ON", amber }, invSeg { "OFF", "ON", blue }, bounceSeg { "WARP", "BOUNCE", green };
-    RegionComponent region;
+    ui::RegionSection region;
     PitchRangeComponent pitchRange;
     juce::Slider boxSpeed;
     juce::AudioProcessorValueTreeState::SliderAttachment boxSpeedAttachment;

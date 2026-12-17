@@ -43,19 +43,29 @@ behave the same. Add a line whenever something new is decided.
   `Session "drums" loaded. Missing: kick.wav.` Same component as Lauki (guide templates/ui/Toast.h).
 - Randomising positions is called **Scramble** (section title); its buttons say only what they
   scramble ("White", "Layers (L)", "All (Layers + Control)"), no "Rnd" / "Random" prefix.
-- No bold text in the side panel. ixi logo (white + orange, no grey frame) next to the site
-  link; no square before the app name.
+- No bold text in the side panel. The ixi logo (white + orange, no grey frame) is the link to the site
+  (`ui::LogoLink`: tooltip "www.ixi-audio.net", pointing hand); no text link, no square before the app name.
 - Destructive actions: danger style, click twice ("Sure?", armed style, 3 s) — ConfirmButton.
-- Samples row (same as Lauki): `Load Sample(s)` (dark, rest of the width) | `delete` | `delete all` (ConfirmButton,
+- Sample menu with the label "Sample" on its left; empty it reads "— Choose or import audio —".
+- Samples row (same as Lauki): `Load Sample(s)` (dark, no icon, rest of the width) | `delete` | `delete all` (ConfirmButton,
   danger, a quarter of the width each, 6 px gaps). `delete` removes the sample shown in the menu from the library
   (file kept); in Slicer the next one (or the previous) becomes active and playback goes on, none left = stop.
 - Compact right panel (as Lauki v0.3.0): every card fits at the default window size (1280 x 780) without
-  scrolling; a tighter spacing is used only when the normal one does not fit. Region 26 px; Background and
+  scrolling; a tighter spacing is used only when the normal one does not fit (the Sample and Source menus are
+  then 20 px high; 2 px to spare at 1280 x 780). Background and
   Hide Guides (G) share one row (the colour's hex is the swatch's tooltip); Reverse and Invert Pan share one row
   (no FORWARD / NORMAL badges); the Layers menu sits on the LAYERS & MOVEMENT title row; Scramble in two rows.
 - Selection mark (common rule, ixi-juce-guide §3): a frame separate from the box, never its own border:
   1 px blue #2563eb 3 px outside the 10 px box, 1 px white just inside it; the same for one or many; selected
   boxes are drawn on top. Slicer keeps the muted fade on the frame too.
+- Shared look (owner, Dec 2026; ixi-juce-guide §3, GrainBox's design review): last card **SETTINGS & SESSIONS**;
+  **Pitch Range** (was "Vertical Pitch Range"), value `-12 to +12 st`; Play / Stop and Hide Panel icons from
+  the shared kit (`playIcon`, `stopIcon`, `panelIcon` in UiKit.h, copied from IxiUiKit.h).
+- **Region (Start / End)** as Lauki, from the guide's `templates/ui/RegionEditor.h` (`Source/RegionEditor.h`,
+  namespace `ui`): title + `Full` button, 120 bars, 12 px handles, no blue top/bottom lines; a click outside the
+  band moves the nearest edge, drag the band to move it, double-click anywhere or Full = 0-100 % (toast);
+  `In … | Dur: … | Out …`. Values are the `clipStart` / `clipEnd` host parameters (rounded to 0.001), one
+  gesture per drag / Full / double-click; at mouse-up the playheads left outside jump into the region.
 
 ## Sampling (same card as Lauki's)
 - SAMPLING card between Layers & Movement and Settings: title | meter (-60...+6 dBFS, amber mark = Start at) |
