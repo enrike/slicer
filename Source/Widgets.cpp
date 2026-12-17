@@ -158,7 +158,7 @@ void PeakReadout::paint (juce::Graphics& g)
     g.setFont (mono (10.0f));
     g.setColour (slate400);
     g.drawText (ch, r.withTrimmedLeft (6), juce::Justification::centredLeft);
-    g.setFont (mono (10.0f, true));
+    g.setFont (mono (10.0f));
     g.setColour (red ? juce::Colour (0xffdc2626) : slate700);
     g.drawText (text, r.withTrimmedLeft (17).withTrimmedRight (4), juce::Justification::centredLeft);
 }
