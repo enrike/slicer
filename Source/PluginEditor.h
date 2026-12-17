@@ -81,10 +81,10 @@ private:
     ui::Badge engineBadge;
     VuMeter vu;
     PeakReadout peakL { "L" }, peakR { "R" };
-    ui::TextItem volLbl { ui::sans (10.0f, true), ui::slate700 };
+    ui::TextItem volLbl { ui::sans (10.0f), ui::slate700 };
     juce::Slider masterSlider;
     juce::AudioProcessorValueTreeState::SliderAttachment masterAttachment;
-    ui::TextItem masterDbLbl { ui::mono (10.0f, true), ui::slate700, juce::Justification::centredRight };
+    ui::TextItem masterDbLbl { ui::mono (10.0f), ui::slate700, juce::Justification::centredRight };
     ui::StyledButton recBtn { "Rec WAV", ui::StyledButton::normal() };
     ui::StyledButton helpBtn { "Help", ui::StyledButton::normal() };
     ui::StyledButton panelBtn { "Hide Panel", ui::StyledButton::normal() };

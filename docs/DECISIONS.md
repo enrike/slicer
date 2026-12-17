@@ -43,7 +43,8 @@ behave the same. Add a line whenever something new is decided.
   `Session "drums" loaded. Missing: kick.wav.` Same component as Lauki (guide templates/ui/Toast.h).
 - Randomising positions is called **Scramble** (section title); its buttons say only what they
   scramble ("White", "Layers (L)", "All (Layers + Control)"), no "Rnd" / "Random" prefix.
-- No bold text in the side panel. The ixi logo (white + orange, no grey frame) is the link to the site
+- No bold text in the side panel, nor in the top bar's master box (Vol, its dB value, the L / R peaks; as Lauki).
+  The ixi logo (white + orange, no grey frame) is the link to the site
   (`ui::LogoLink`: tooltip "www.ixi-audio.net", pointing hand); no text link, no square before the app name.
 - Destructive actions: danger style, click twice ("Sure?", armed style, 3 s) — ConfirmButton.
 - Sample menu with the label "Sample" on its left; empty it reads "— Choose or import audio —".
