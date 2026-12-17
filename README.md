@@ -107,10 +107,11 @@ The binaries are not code-signed: on macOS run `xattr -dr com.apple.quarantine <
 | `Source/PluginProcessor.*` | Audio engine (8 looping voices = `AudioBufferSourceNode` + `StereoPannerNode`), parameters, sample library, JSON sessions, WAV recording, Sampling, plugin state |
 | `Source/SampleRecorder.*` | Sampling recorder (input / output into `Music/Slicer/recordings/rec-NNN.wav`), same as Lauki's |
 | `Source/FieldComponent.*` | The 2D control field (canvas): layers, nodes, links, guides, marquee, HUD |
-| `Source/InspectorPanel.*` | Right panel: Samples / Layers & Movement / Sampling / Settings |
-| `Source/Widgets.*` | VU meter, region waveform, pitch range |
+| `Source/InspectorPanel.*` | Right panel: Samples / Layers & Movement / Sampling / Settings & Sessions |
+| `Source/Widgets.*` | VU meter, pitch range |
+| `Source/RegionEditor.h` | Region (Start / End) editor, the shared ixi template |
 | `Source/PluginEditor.*` | Top bar, layout, shortcuts, file dialogs, sessions |
-| `Source/UiKit.h` | The web version's palette, buttons, badges and LookAndFeel |
+| `Source/UiKit.h` | The shared ixi look: palette, buttons, badges, top-bar icons, logo link, LookAndFeel |
 
 ## Differences from the web version
 

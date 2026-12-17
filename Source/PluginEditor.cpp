@@ -37,26 +37,6 @@ juce::String formatDb (float db)
     return (db > 0 ? "+" : "") + juce::String (db, 1) + " dB";
 }
 
-void panelIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
-{
-    const float s = r.getWidth() / 24.0f;
-    g.setColour (c);
-    g.drawRoundedRectangle (r.getX() + 3 * s, r.getY() + 4 * s, 18 * s, 16 * s, 2 * s, 2 * s);
-    g.drawLine (r.getX() + 15 * s, r.getY() + 4 * s, r.getX() + 15 * s, r.getY() + 20 * s, 2 * s);
-}
-
-void playIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
-{
-    juce::Path p;
-    p.addTriangle (r.getX() + 2, r.getY() + 1, r.getX() + 2, r.getBottom() - 1, r.getRight() - 1, r.getCentreY());
-    g.setColour (c); g.fillPath (p);
-}
-
-void stopIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
-{
-    g.setColour (c); g.fillRect (r.reduced (2.0f));
-}
-
 // Hints line: alternating keycaps and descriptions.
 const std::vector<std::pair<juce::String, juce::String>>& hintItems()
 {
@@ -121,11 +101,8 @@ SlicerAudioProcessorEditor::SlicerAudioProcessorEditor (SlicerAudioProcessor& p)
     lastStatusSerial = proc.statusSerial.load();   // no toast for what happened before the editor opened
     juce::LookAndFeel::setDefaultLookAndFeel (&lnf);
 
-    siteLink.setFont (sans (11.0f), false, juce::Justification::centredLeft);
-    ixiLogo = juce::ImageCache::getFromMemory (BinaryData::ixi_logo_png, BinaryData::ixi_logo_pngSize);
-    siteLink.setColour (juce::HyperlinkButton::textColourId, muted);
-    siteLink.setTooltip ("Open www.ixi-audio.net");
-    siteLink.setWantsKeyboardFocus (false);
+    logoLink = std::make_unique<LogoLink> (juce::ImageCache::getFromMemory (BinaryData::ixi_logo_png, BinaryData::ixi_logo_pngSize));
+    addAndMakeVisible (*logoLink);
 
     playBtn.onClick = [this] { togglePlay(); };
     playBtn.setTooltip ("Play / Stop (Space)");
@@ -149,7 +126,7 @@ SlicerAudioProcessorEditor::SlicerAudioProcessorEditor (SlicerAudioProcessor& p)
     panelBtn.onClick = [this] { showPanel (! panelVisible); };
     panelBtn.setTooltip ("Show or hide right panel (C)");
 
-    for (auto* c : std::initializer_list<juce::Component*> { &siteLink, &playBtn, &engineBadge, &vu, &peakL, &peakR,
+    for (auto* c : std::initializer_list<juce::Component*> { &playBtn, &engineBadge, &vu, &peakL, &peakR,
                                                              &volLbl, &masterSlider, &masterDbLbl, &recBtn, &helpBtn, &panelBtn,
                                                              &field, &sidePanel })
         addAndMakeVisible (c);
@@ -198,13 +175,6 @@ void SlicerAudioProcessorEditor::paint (juce::Graphics& g)
     const float tw = textWidth (sans (14.0f, true), "Slicer");
     g.setFont (sans (11.0f)); g.setColour (muted);
     g.drawText (versionLabel(), juce::Rectangle<float> (tx + tw + 5, t.getY() + 1, 60, t.getHeight()), juce::Justification::centredLeft);
-
-    // ixi logo (next to the site link, as in the web version)
-    if (ixiLogo.isValid() && ! logoArea.isEmpty())
-    {
-        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.drawImage (ixiLogo, logoArea.toFloat(), juce::RectanglePlacement::centred);
-    }
 
     // keyboard hints
     if (! hintsArea.isEmpty())
@@ -273,11 +243,7 @@ void SlicerAudioProcessorEditor::resized()
     const float titleW = textWidth (sans (14.0f, true), "Slicer") + 5 + textWidth (sans (11.0f), versionLabel()) + 2;
     titleArea = top.removeFromLeft ((int) titleW);
     top.removeFromLeft (8);
-    const int linkW = (int) textWidth (sans (11.0f), "www.ixi-audio.net") + 4;
-    siteLink.setBounds (centred (top.removeFromLeft (linkW), 20));
-    top.removeFromLeft (6);
-    const int logoW = ixiLogo.isValid() ? juce::roundToInt (20.0f * (float) ixiLogo.getWidth() / (float) ixiLogo.getHeight()) : 0;
-    logoArea = centred (top.removeFromLeft (logoW), 20);
+    logoLink->setBounds (centred (top.removeFromLeft (logoLink->idealWidth()), LogoLink::kHeight));
     top.removeFromLeft (10);
 
     const int hw = (int) hintsWidth();

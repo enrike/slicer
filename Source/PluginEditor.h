@@ -75,7 +75,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
 
     // top bar
-    juce::HyperlinkButton siteLink { "www.ixi-audio.net", juce::URL ("https://www.ixi-audio.net") };
+    std::unique_ptr<ui::LogoLink> logoLink;   // the ixi logo is the link to the site (ixi-juce-guide §3)
     ui::Toast toast;   // messages (bottom right of the field), as in Lauki
     ui::StyledButton playBtn { "Play", ui::StyledButton::play() };
     ui::Badge engineBadge;
@@ -88,8 +88,7 @@ private:
     ui::StyledButton recBtn { "Rec WAV", ui::StyledButton::normal() };
     ui::StyledButton helpBtn { "Help", ui::StyledButton::normal() };
     ui::StyledButton panelBtn { "Hide Panel", ui::StyledButton::normal() };
-    juce::Rectangle<int> masterGroupBounds, titleArea, hintsArea, logoArea;
-    juce::Image ixiLogo;
+    juce::Rectangle<int> masterGroupBounds, titleArea, hintsArea;
 
     FieldComponent field;
     InspectorPanel sidePanel;

@@ -111,36 +111,6 @@ private:
 };
 
 //==============================================================================
-/** Waveform overview with the active region (dual handle slider + draggable band). */
-class RegionComponent : public juce::Component, public juce::SettableTooltipClient
-{
-public:
-    explicit RegionComponent (SlicerAudioProcessor& p) : proc (p) {}
-    std::function<void (const juce::String&)> onStatus;
-
-    void paint (juce::Graphics&) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override  { hoverBand = false; repaint(); }
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-
-private:
-    enum class Drag { none, start, end, band };
-    static constexpr float kThumbW = 13.0f;
-    float valueToX (float v) const   { return v * ((float) getWidth() - kThumbW) + kThumbW * 0.5f; }
-    float xToValue (float x) const   { return (x - kThumbW * 0.5f) / std::max (1.0f, (float) getWidth() - kThumbW); }
-    void bounds (float& c0, float& c1) const;
-    Drag hitTestDrag (juce::Point<float>) const;
-
-    SlicerAudioProcessor& proc;
-    Drag drag = Drag::none;
-    float dragStartX = 0, origStart = 0, span = 1;
-    bool hoverBand = false;
-};
-
-//==============================================================================
 /** Two-thumb semitone range slider (-36..+36) for the vertical pitch mapping. */
 class PitchRangeComponent : public juce::Component, public juce::SettableTooltipClient
 {
