@@ -2,23 +2,26 @@
 
 Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.md.
 
-## Where things are (2026-12-16)
+## Where things are (2026-12-17)
 
 - The repository is now **enrike/Slicer** (renamed from `enrike/slicer`; GitHub redirects the old name).
-- Latest release: **v0.3.2** (https://github.com/enrike/Slicer/releases/tag/v0.3.2), tag on `main`
-  0148443 (PR #24); tag build 49741106411, the three platforms and pluginval passed. It brings:
-  - PR #22: a friend's Windows DAW did not list the VST3. v0.3.1's Windows binaries were linked against
-    the dynamic MSVC runtime (MSVCP140 / VCRUNTIME140(_1).dll); now static (as Lauki), and the Package
-    step fails if a Windows binary still names those DLLs. pluginval (VST3, strictness 5) runs on the
-    three platforms in full builds. `.lib` / `.exp` removed from the Windows zip; README "Installing the
-    plugins". The friend's case is still unconfirmed (he probably had the redistributable already): if
-    v0.3.2 does not show either, ask which DAW, where he copied `Slicer.vst3`, and whether he looked
-    among the instruments.
-  - PR #23: the common selection mark from the guide (1 px blue #2563eb frame 3 px outside the box,
-    white inside, selected on top).
+- Latest release: **v0.3.2** (https://github.com/enrike/Slicer/releases/tag/v0.3.2): static MSVC runtime on
+  Windows + pluginval on the three platforms (PR #22; a friend's Windows DAW did not list the VST3, still
+  unconfirmed: if it does not show either, ask which DAW, where he copied `Slicer.vst3`, and whether he
+  looked among the instruments) and the common selection mark (PR #23).
+- To be released as **v0.4.0** (CMake 0.4.0) once the owner tags it: the shared ixi look decided in Dec 2026
+  (ixi-juce-guide §3, GrainBox's design review):
+  - PR #26: Region (Start / End) from the guide's `templates/ui/RegionEditor.h` (`Source/RegionEditor.h`;
+    Full button, click outside the band moves the nearest edge, double-click anywhere resets, In / Dur / Out);
+    last card SETTINGS & SESSIONS; "Pitch Range" `-12 to +12 st`; "Sample" label and empty text
+    "— Choose or import audio —"; Load Sample(s) without icon; the ixi logo is the site link
+    (`ui::LogoLink`), no text link; play / stop / panel icons from the shared kit. The panel still fits at
+    1280 x 780 (Sample and Source menus 20 px in compact mode), with 2 px to spare.
+  - PR #27: no bold in the top bar's master box (Vol, dB, L / R peaks), as Lauki.
+  - Lauki kept its own Region (did not adopt the template); Slicer uses the template.
 - Earlier: v0.3.1 (chooser lists extensions in both cases), v0.3.0 (JACK, SAMPLING card, samples row
-  with `delete`, compact right panel with only 2 px to spare). See DECISIONS "Look" and "Sampling".
-- `main` has no open work.
+  with `delete`, compact right panel). See DECISIONS "Look" and "Sampling".
+- Next: the owner tags `v0.4.0` on `main`.
 
 ## Pending / ideas
 

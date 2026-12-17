@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # (with the default /MD a DAW silently skips the VST3 on a PC that lacks it). Must come before project().
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(Slicer VERSION 0.3.2 LANGUAGES C CXX)
+project(Slicer VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
