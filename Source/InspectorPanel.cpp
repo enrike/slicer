@@ -426,7 +426,6 @@ public:
         const int bw = recBadge.getIdealWidth();
         if (recBadge.getWidth() != bw && recBadge.getWidth() > 0)
             recBadge.setBounds (recBadge.getRight() - bw, recBadge.getY(), bw, recBadge.getHeight());
-        recBtn.repaint();
     }
 
     void setSessions (const juce::StringArray& names, int selectedIndex)

@@ -87,7 +87,12 @@ inline void blit (juce::Graphics& g, const juce::Image& img, const juce::Compone
 class StyledButton : public juce::Button
 {
 public:
-    struct Style { juce::Colour bg, bgHover, border, textColour; };
+    struct Style
+    {
+        juce::Colour bg, bgHover, border, textColour;
+        bool operator== (const Style& o) const { return bg == o.bg && bgHover == o.bgHover && border == o.border && textColour == o.textColour; }
+        bool operator!= (const Style& o) const { return ! (*this == o); }
+    };
 
     static Style normal()  { return { juce::Colours::white, slate100, line, slate700 }; }
     static Style dark()    { return { slate800, slate700, slate800, juce::Colours::white }; }
@@ -107,10 +112,11 @@ public:
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
     }
 
-    void setStyle (Style s)              { style = s; repaint(); }
-    void setFontPx (float px)            { fontPx = px; repaint(); }
-    void setIcon (std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> f) { icon = std::move (f); repaint(); }
-    void setRadius (float r)             { radius = r; repaint(); }
+    // Only repaint on a real change: editors refresh their buttons from timers several times a second.
+    void setStyle (Style s)              { if (s != style) { style = s; repaint(); } }
+    void setFontPx (float px)            { if (! juce::exactlyEqual (px, fontPx)) { fontPx = px; repaint(); } }
+    void setIcon (std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> f) { icon = std::move (f); repaint(); }   // always repaints: set it on changes only
+    void setRadius (float r)             { if (! juce::exactlyEqual (r, radius)) { radius = r; repaint(); } }
     bool showDot = false;                // blinking record dot
     bool dotVisible = true;
 
