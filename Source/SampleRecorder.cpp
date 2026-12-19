@@ -64,6 +64,7 @@ void SampleRecorder::process (const float* outL, const float* outR, int n)
 {
     if (outR == nullptr) outR = outL;
     const int cap = srcScratch.getNumSamples();
+    if (cap <= 0 || n <= 0) return;   // prepare() not called yet
     const int numIn = inputsAvailable.load (std::memory_order_relaxed);
     const int st = state.load (std::memory_order_acquire);
     const auto src = (RecSource) (st == (int) State::Idle ? source.load (std::memory_order_relaxed)

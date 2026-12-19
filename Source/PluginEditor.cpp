@@ -318,9 +318,13 @@ void SlicerAudioProcessorEditor::timerCallback()
         sidePanel.refresh();
 
         const bool playing = proc.isPlaying();
-        playBtn.setButtonText (playing ? "Stop" : "Play");
-        playBtn.setStyle (playing ? StyledButton::stop() : StyledButton::play());
-        playBtn.setIcon (playing ? stopIcon : playIcon);
+        if ((int) playing != playShown)   // setIcon always repaints
+        {
+            playShown = (int) playing;
+            playBtn.setButtonText (playing ? "Stop" : "Play");
+            playBtn.setStyle (playing ? StyledButton::stop() : StyledButton::play());
+            playBtn.setIcon (playing ? stopIcon : playIcon);
+        }
 
         const bool running = now - proc.lastProcessMs.load() < 500.0;
         engineBadge.set (running ? "running" : "suspended", running ? Badge::Tone::ok : Badge::Tone::warn);
@@ -530,7 +534,7 @@ void SlicerAudioProcessorEditor::toggleRecording()
 
     const auto tmp = proc.stopRecording();
     const auto name = SlicerAudioProcessor::makeWavFileName (proc.getRecordingStartTime());
-    if (! tmp.existsAsFile() || tmp.getSize() <= 44)
+    if (! tmp.existsAsFile() || proc.getRecordedFrames() == 0)   // e.g. the audio engine was suspended
     {
         tmp.deleteFile();
         status ("Nothing was recorded.");

@@ -2,26 +2,24 @@
 
 Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.md.
 
-## Where things are (2026-12-17)
+## Where things are (2026-12-19)
 
 - The repository is now **enrike/Slicer** (renamed from `enrike/slicer`; GitHub redirects the old name).
-- Latest release: **v0.3.2** (https://github.com/enrike/Slicer/releases/tag/v0.3.2): static MSVC runtime on
-  Windows + pluginval on the three platforms (PR #22; a friend's Windows DAW did not list the VST3, still
-  unconfirmed: if it does not show either, ask which DAW, where he copied `Slicer.vst3`, and whether he
-  looked among the instruments) and the common selection mark (PR #23).
-- To be released as **v0.4.0** (CMake 0.4.0) once the owner tags it: the shared ixi look decided in Dec 2026
-  (ixi-juce-guide §3, GrainBox's design review):
-  - PR #26: Region (Start / End) from the guide's `templates/ui/RegionEditor.h` (`Source/RegionEditor.h`;
-    Full button, click outside the band moves the nearest edge, double-click anywhere resets, In / Dur / Out);
-    last card SETTINGS & SESSIONS; "Pitch Range" `-12 to +12 st`; "Sample" label and empty text
-    "— Choose or import audio —"; Load Sample(s) without icon; the ixi logo is the site link
-    (`ui::LogoLink`), no text link; play / stop / panel icons from the shared kit. The panel still fits at
-    1280 x 780 (Sample and Source menus 20 px in compact mode), with 2 px to spare.
-  - PR #27: no bold in the top bar's master box (Vol, dB, L / R peaks), as Lauki.
-  - Lauki kept its own Region (did not adopt the template); Slicer uses the template.
-- Earlier: v0.3.1 (chooser lists extensions in both cases), v0.3.0 (JACK, SAMPLING card, samples row
-  with `delete`, compact right panel). See DECISIONS "Look" and "Sampling".
-- Next: the owner tags `v0.4.0` on `main`.
+- Latest release: **v0.4.0** (https://github.com/enrike/Slicer/releases/tag/v0.4.0, tag build run
+  50081898054; macOS needed two "Re-run failed jobs" for lack of runners): the shared ixi look decided in
+  Dec 2026 (ixi-juce-guide §3): Region (Start / End) from the guide's `templates/ui/RegionEditor.h`, card
+  SETTINGS & SESSIONS, "Pitch Range", "Sample" label and "— Choose or import audio —", the ixi logo as the
+  site link (`ui::LogoLink`), shared play / stop / panel icons (PR #26); no bold in the master box (PR #27).
+- Earlier: v0.3.2 (static MSVC runtime on Windows + pluginval on the three platforms; a friend's Windows DAW
+  did not list the VST3, still unconfirmed: if it does not show either, ask which DAW, where he copied
+  `Slicer.vst3`, and whether he looked among the instruments; common selection mark), v0.3.1, v0.3.0.
+- Branch **code-review-fixes** (local, not pushed yet): fixes from a full code review (DECISIONS "Code review",
+  "Playback", "Sampling"): Rec WAV 24-bit stereo + try-lock; host bypass = silence; mono output with stereo
+  input; 30-minute sample limit + no crash on allocation failure; loader stops when the processor is destroyed;
+  Help mid-drag ends the host gestures; empty Rec WAV detected; SampleRecorder guard before prepare(); fewer
+  idle repaints (UiKit `setStyle` compares); master gain loop vectorised; field signatures without allocations.
+  New "Robustness" tests in SlicerTest. To share with Lauki / the guide (owner's go-ahead): the bypass
+  override and the UiKit `setStyle` comparison (Lauki has the same code).
 
 ## Pending / ideas
 
@@ -37,6 +35,8 @@ Updated at the end of each session. Read it after CLAUDE.md and docs/DECISIONS.m
 - A fresh container lacks the Linux build packages: install the CI apt list
   (`.github/workflows/build.yml`) before configuring. If CMake was configured before ALSA was
   installed, delete `build/CMakeCache.txt` and `build/CMakeFiles` (link errors `snd_seq_*`).
+- Branches deleted on GitHub leave stale `remote.origin.fetch` lines, and then `git fetch` fails ("couldn't find
+  remote ref"): remove them with `git config --unset remote.origin.fetch <branch>`.
 - The clone is shallow and single-branch: fetch other branches with an explicit refspec
   (`git fetch --depth=30 origin +refs/heads/X:refs/remotes/origin/X`) and add it to
   `remote.origin.fetch` before `push -u`, or the upstream is not set.

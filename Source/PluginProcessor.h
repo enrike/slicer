@@ -77,6 +77,10 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
+    // Bypassed by the host: silence. JUCE's default would pass the input (open for the SAMPLING
+    // card) straight to the output, and the input must never reach the output.
+    void processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override { buffer.clear(); midi.clear(); }
+    using AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override                       { return true; }
@@ -169,6 +173,7 @@ public:
     /** Loads files on a background thread. replaceLibrary: once they are loaded they replace the
         whole library in one go (sessions); otherwise they are added to it. */
     void loadSampleFiles (const juce::Array<juce::File>& files, int activateIndexAfterLoad = -1, bool replaceLibrary = false);
+    static constexpr int kMaxSampleMinutes = 30;        // longer files are refused (see loadSampleFiles)
     static constexpr int kKeepActiveSample = -2;        // activateIndexAfterLoad: add only (unless nothing is active)
     void activateSample (int libraryIndex);
     void clearLibrary();
@@ -214,7 +219,8 @@ public:
     // Recording of the master output to WAV
     bool startRecording();
     juce::File stopRecording();                         // returns the temp file that was written
-    bool isRecording() const                            { return activeWriter.load() != nullptr; }
+    bool isRecording() const                            { return recording.load(); }
+    juce::int64 getRecordedFrames() const               { return recordedFrames.load(); }   // 0: nothing reached the file
     juce::Time getRecordingStartTime() const            { return recordingStart; }
     static juce::String makeWavFileName (juce::Time t);
 
@@ -281,6 +287,7 @@ private:
         int outside = 0;                               // samples spent outside its loop
     };
     std::array<Voice, slicer::kMaxLayers> voices;
+    int outputChannels (const juce::AudioBuffer<float>&) const;   // 1 or 2: the channels the host hears
 
     double hostSampleRate = 44100.0;
     double masterGainSmoothed = 0.0;
@@ -314,9 +321,10 @@ private:
 
     // recording -----------------------------------------------------------------
     juce::TimeSliceThread writerThread { "Slicer WAV writer" };
-    std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> threadedWriter;
-    juce::CriticalSection writerLock;
-    std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeWriter { nullptr };
+    std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> threadedWriter;   // under writerLock
+    juce::SpinLock writerLock;                            // the audio thread only try-locks it (same as Lauki)
+    std::atomic<bool> recording { false };
+    std::atomic<juce::int64> recordedFrames { 0 };
     juce::File recordingFile;
     juce::Time recordingStart;
 

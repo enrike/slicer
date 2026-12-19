@@ -86,6 +86,11 @@ void FieldComponent::pruneSelection (int layerCount)
 void FieldComponent::cancelInteraction()
 {
     marquee.reset();
+    if (drag && drag->kind == 'n')   // close the host gesture that mouseDown opened
+    {
+        proc.endGesture (SlicerAudioProcessor::nodeXId (drag->index));
+        proc.endGesture (SlicerAudioProcessor::nodeYId (drag->index));
+    }
     drag.reset();
 }
 
@@ -106,8 +111,9 @@ void FieldComponent::tick()
         return;
     lastFrameMs = now;
 
-    std::vector<double> bg, fg;
-    bg.reserve (64); fg.reserve (96);
+    auto& bg = bgScratch;
+    auto& fg = fgScratch;
+    bg.clear(); fg.clear();                     // keeps the capacity: no allocation once warmed up
     buildSignatures (bg, fg);
     bool changed = false;
     if (bg != lastBgSignature) { lastBgSignature.swap (bg); backgroundDirty = true; changed = true; }

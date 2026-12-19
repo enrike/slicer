@@ -103,6 +103,7 @@ private:
 
     double lastTickMs = 0, lastVuMs = 0, lastLabelsMs = 0;
     int frame = 0, lastStatusSerial = -1, lastLayoutVersion = -1, lastSessionsVersion = -1;
+    int playShown = -1;                                  // play state the Play button shows (-1: not set yet)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SlicerAudioProcessorEditor)
 };

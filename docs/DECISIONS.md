@@ -80,6 +80,11 @@ behave the same. Add a line whenever something new is decided.
   sessions and the plugin state find them by path. Source and Start at are plugin state, not session data.
 - Audio input: optional stereo bus, enabled in the Standalone; disabled by default in VST3 / LV2 (the host may
   enable it); none in the AU. The input is never mixed into the output, so the Standalone keeps it unmuted.
+  Also when the host bypasses Slicer: `processBlockBypassed` outputs silence (JUCE's default would pass the
+  input through).
+- Rec WAV (top bar): **24-bit stereo** WAV, like Lauki (ixi-juce-guide §3); a mono output goes to both
+  channels. The audio thread only try-locks the writer (SpinLock, as Lauki). Stopping with no frames written
+  (e.g. the engine was suspended) says "Nothing was recorded." instead of offering an empty file.
 
 ## Sessions
 - JSON with `"app"`, settings, `samples` [{path, name}] and `activeSample`. Sessions of
@@ -113,6 +118,18 @@ behave the same. Add a line whenever something new is decided.
 ## Playback
 - A playhead never stays outside its slice: when the slice moves away from it, it jumps into the
   slice after 40 ms (5 ms fade out / 5 ms fade in). Region does it at once on mouse-up.
+- Output channels = the output bus (1 or 2), not the buffer's channel count: the buffer has
+  max(in, out) channels, so a mono output with a stereo input gets the mono downmix on channel 0.
+- Samples are decoded whole into memory (float): files longer than **30 minutes** are refused with a
+  message (a long file takes gigabytes, and a damaged FLAC / Ogg header can claim hours); an allocation
+  failure is reported instead of crashing. Loading stops between files / 1M-frame chunks when the
+  processor is destroyed.
+
+## Code review (2026-12-19)
+- Checked with ASan + UBSan and TSan builds of SlicerTest (see CLAUDE.md, Build & test).
+- A drag cancelled by opening Help ends the node's host gestures (touch automation stopped writing).
+- `StyledButton::setStyle / setFontPx / setRadius` repaint only on a real change; the Play button's
+  icon is set only when the play state changes (it was repainting ~35 buttons a second while idle).
 
 ## Versions and releases
 - Tags `vX.Y.Z` (0.x.y until the app is finished), CMake project version = tag, release title

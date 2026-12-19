@@ -66,6 +66,7 @@ private:
     bool cacheDirty = true, backgroundDirty = true;
     double lastFrameMs = 0;
     std::vector<double> lastBgSignature, lastFgSignature;
+    std::vector<double> bgScratch, fgScratch;           // reused every frame (no allocations)
     struct Playhead { float x = -1.0f, alpha = 1.0f; };
     std::array<Playhead, slicer::kMaxLayers> playheads {};
 

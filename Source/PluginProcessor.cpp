@@ -441,28 +441,47 @@ void SlicerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         voicesActive.store (false);
     }
 
-    // Master gain (setTargetAtTime-like smoothing, tau = 15 ms) + metering.
+    // Master gain (setTargetAtTime-like smoothing, tau = 15 ms) + metering, on the output channels
+    // only (the buffer has max(in, out) channels: a mono output with a stereo input has two).
+    const int numOut = outputChannels (buffer);
+    float* outs[2] = { buffer.getWritePointer (0), numOut > 1 ? buffer.getWritePointer (1) : nullptr };
     const double target = dbToGain (raw.masterDb->load());
-    const double a = 1.0 - std::exp (-1.0 / (0.015 * hostSampleRate));
-    const int numCh = buffer.getNumChannels();
-    float pk[2] = { 0.0f, 0.0f };
-    for (int s = 0; s < numSamples; ++s)
+    if (std::abs (target - masterGainSmoothed) < 1.0e-6)
     {
-        masterGainSmoothed += (target - masterGainSmoothed) * a;
-        for (int ch = 0; ch < numCh; ++ch)
+        masterGainSmoothed = target;                       // settled: one vectorised multiply per channel
+        for (int ch = 0; ch < numOut; ++ch)
+            juce::FloatVectorOperations::multiply (outs[ch], (float) target, numSamples);
+    }
+    else
+    {
+        const double a = 1.0 - std::exp (-1.0 / (0.015 * hostSampleRate));
+        for (int s = 0; s < numSamples; ++s)
         {
-            float& v = buffer.getWritePointer (ch)[s];
-            v *= (float) masterGainSmoothed;
-            if (ch < 2) pk[ch] = std::max (pk[ch], std::abs (v));
+            masterGainSmoothed += (target - masterGainSmoothed) * a;
+            const float g = (float) masterGainSmoothed;
+            for (int ch = 0; ch < numOut; ++ch) outs[ch][s] *= g;
         }
     }
-    atomicMax (peakL, pk[0]);
-    atomicMax (peakR, numCh > 1 ? pk[1] : pk[0]);
-    recorder.process (buffer.getReadPointer (0), numCh > 1 ? buffer.getReadPointer (1) : nullptr, numSamples);
+    const float pkL = buffer.getMagnitude (0, 0, numSamples);
+    atomicMax (peakL, pkL);
+    atomicMax (peakR, numOut > 1 ? buffer.getMagnitude (1, 0, numSamples) : pkL);
+    recorder.process (outs[0], outs[1], numSamples);
 
-    const juce::ScopedLock sl (writerLock);
-    if (auto* w = activeWriter.load())
-        w->write (buffer.getArrayOfReadPointers(), numSamples);
+    // Rec WAV (stereo file; a mono output is written to both channels)
+    if (recording.load (std::memory_order_relaxed))
+    {
+        const juce::SpinLock::ScopedTryLockType lock (writerLock);
+        if (lock.isLocked() && threadedWriter != nullptr)
+        {
+            const float* chans[2] = { outs[0], outs[1] != nullptr ? outs[1] : outs[0] };
+            if (threadedWriter->write (chans, numSamples)) recordedFrames.fetch_add (numSamples, std::memory_order_relaxed);
+        }
+    }
+}
+
+int SlicerAudioProcessor::outputChannels (const juce::AudioBuffer<float>& buffer) const
+{
+    return juce::jlimit (1, 2, std::min (buffer.getNumChannels(), getTotalNumOutputChannels()));
 }
 
 void SlicerAudioProcessor::renderVoices (juce::AudioBuffer<float>& out, const SampleData& smp, const ModelParams& mp,
@@ -471,7 +490,7 @@ void SlicerAudioProcessor::renderVoices (juce::AudioBuffer<float>& out, const Sa
     const int N = smp.buffer.getNumSamples();
     if (N < 2) return;
 
-    const int numOut = out.getNumChannels();
+    const int numOut = outputChannels (out);
     float* outL = out.getWritePointer (0);
     float* outR = numOut > 1 ? out.getWritePointer (1) : nullptr;
     const float* srcL = smp.buffer.getReadPointer (0);
@@ -608,25 +627,49 @@ void SlicerAudioProcessor::loadSampleFiles (const juce::Array<juce::File>& files
 
     loaderPool.addJob ([this, files, activateIndexAfterLoad, replaceLibrary]
     {
+        // The processor is being destroyed (removeAllJobs): stop between files and between chunks.
+        auto exiting = [] { auto* job = juce::ThreadPoolJob::getCurrentThreadPoolJob(); return job != nullptr && job->shouldExit(); };
         int lastIndex = -1, activateLoaded = -1;
         juce::ReferenceCountedArray<SampleData> loaded;   // replaceLibrary: the new library, swapped in at the end
-        for (int fi = 0; fi < files.size(); ++fi)
+        for (int fi = 0; fi < files.size() && ! exiting(); ++fi)
         {
             const auto& f = files.getReference (fi);
             postStatus ("Loading \"" + f.getFileName() + juce::String::fromUTF8 ("\"\xe2\x80\xa6"));
             std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (f));
-            if (reader == nullptr || reader->lengthInSamples < 2 || reader->lengthInSamples > std::numeric_limits<int>::max())
+            if (reader == nullptr || reader->lengthInSamples < 2)
             {
                 postStatus ("Could not read \"" + f.getFileName() + "\". Try wav, aiff, flac, mp3 or ogg.");
+                continue;
+            }
+            // The whole file is decoded into memory (float): a long recording takes gigabytes, and the
+            // length comes from the header, which a damaged FLAC or Ogg file can get wrong. Refuse
+            // what is too long instead of trying to allocate it.
+            const double fileRate = reader->sampleRate > 0 ? reader->sampleRate : 44100.0;
+            if ((double) reader->lengthInSamples > kMaxSampleMinutes * 60.0 * fileRate
+                || reader->lengthInSamples > std::numeric_limits<int>::max())
+            {
+                postStatus ("\"" + f.getFileName() + "\" is too long (or damaged): samples can be up to "
+                            + juce::String (kMaxSampleMinutes) + " minutes.");
                 continue;
             }
 
             SampleData::Ptr sd = new SampleData();
             const int len = (int) reader->lengthInSamples;
             const int ch  = reader->numChannels > 1 ? 2 : 1;
-            sd->buffer.setSize (ch, len);
-            reader->read (&sd->buffer, 0, len, 0, true, ch > 1);
-            sd->sampleRate = reader->sampleRate > 0 ? reader->sampleRate : 44100.0;
+            try
+            {
+                sd->buffer.setSize (ch, len);
+            }
+            catch (const std::bad_alloc&)
+            {
+                postStatus ("Not enough memory to load \"" + f.getFileName() + "\".");
+                continue;
+            }
+            constexpr int chunk = 1 << 20;
+            for (int pos = 0; pos < len && ! exiting(); pos += chunk)
+                reader->read (&sd->buffer, pos, std::min (chunk, len - pos), pos, true, ch > 1);
+            if (exiting()) break;
+            sd->sampleRate = fileRate;
             sd->name = f.getFileName();
             sd->file = f;
             sd->peaks = buildPeaks (sd->buffer);
@@ -645,6 +688,11 @@ void SlicerAudioProcessor::loadSampleFiles (const juce::Array<juce::File>& files
             ++libraryVersion;
         }
 
+        if (exiting())
+        {
+            --pendingLoads;
+            return;
+        }
         if (replaceLibrary)
         {
             // The old samples keep playing while the new ones load; then they are swapped in one go
@@ -1083,28 +1131,34 @@ bool SlicerAudioProcessor::startRecording()
     if (static_cast<juce::FileOutputStream*> (stream.get())->failedToOpen())
         return false;
 
+    // 24-bit stereo, same as Lauki (ixi-juce-guide §3)
     juce::WavAudioFormat wav;
-    const int channels = std::max (1, getTotalNumOutputChannels());
     auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}
                                                    .withSampleRate (hostSampleRate)
-                                                   .withNumChannels (channels)
-                                                   .withBitsPerSample (16));
+                                                   .withNumChannels (2)
+                                                   .withBitsPerSample (24));
     if (writer == nullptr)
         return false;
 
-    threadedWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread, 32768);
-    const juce::ScopedLock sl (writerLock);
-    activeWriter.store (threadedWriter.get());
+    auto tw = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread, 65536);
+    {
+        const juce::SpinLock::ScopedLockType lock (writerLock);
+        threadedWriter = std::move (tw);
+    }
+    recordedFrames = 0;
+    recording = true;
     return true;
 }
 
 juce::File SlicerAudioProcessor::stopRecording()
 {
+    recording = false;
+    std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> old;
     {
-        const juce::ScopedLock sl (writerLock);
-        activeWriter.store (nullptr);
+        const juce::SpinLock::ScopedLockType lock (writerLock);
+        old = std::move (threadedWriter);
     }
-    threadedWriter.reset();   // flushes and closes the file
+    old.reset();   // flushes and closes the file
     return recordingFile;
 }
 

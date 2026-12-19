@@ -24,6 +24,7 @@
 #include "Widgets.h"
 #include "InspectorPanel.h"
 #include "Toast.h"
+#include "FieldComponent.h"
 #include <sys/resource.h>
 #include <thread>
 
@@ -638,6 +639,137 @@ int main (int argc, char** argv)
             for (int i = 0; i < 3; ++i) sp->removeSample (0);
             renderInput (4, 0.0f);
             check (libSize() == 0 && sp->getActiveSample() == nullptr && ! sp->isPlaying(), "delete the last one: empty, stopped");
+        }
+    }
+
+    std::cout << "Robustness" << std::endl;
+    {
+        auto rp = std::make_unique<SlicerAudioProcessor>();
+        rp->prepareToPlay (48000.0, 512);
+        rp->loadSampleFiles ({ wavFile });
+        waitFor ([&] { return rp->getActiveSample() != nullptr && ! rp->isLoadingSamples(); });
+        juce::AudioBuffer<float> rout;
+
+        // Rec WAV: 24-bit stereo (ixi-juce-guide §3, same as Lauki); nothing written = nothing to save
+        check (rp->startRecording() && rp->isRecording(), "Rec WAV starts");
+        const auto emptyTmp = rp->stopRecording();
+        check (! rp->isRecording() && rp->getRecordedFrames() == 0,
+               "Rec WAV stopped with no audio processed: 0 frames (the editor says \"Nothing was recorded\")");
+        emptyTmp.deleteFile();
+        rp->setParam ("play", 1.0f);
+        rp->startRecording();
+        render (*rp, rout, 20);
+        const auto recTmp = rp->stopRecording();
+        check (rp->getRecordedFrames() == 20 * 512, "Rec WAV counts the frames it wrote (" + juce::String (rp->getRecordedFrames()) + ")");
+        {
+            std::unique_ptr<juce::AudioFormatReader> rd (juce::WavAudioFormat().createReaderFor (new juce::FileInputStream (recTmp), true));
+            check (rd != nullptr && rd->bitsPerSample == 24 && ! rd->usesFloatingPointData && rd->numChannels == 2
+                       && rd->lengthInSamples == 20 * 512, "Rec WAV file: 24-bit stereo with every frame");
+        }
+        recTmp.deleteFile();
+
+        // a host bypass gives silence: the input (open for the SAMPLING card) never reaches the output
+        {
+            auto bp = std::make_unique<SlicerAudioProcessor>();
+            bp->getBus (true, 0)->enable (true);
+            bp->prepareToPlay (48000.0, 512);
+            juce::AudioBuffer<float> b (2, 512);
+            for (int ch = 0; ch < 2; ++ch) juce::FloatVectorOperations::fill (b.getWritePointer (ch), 0.5f, 512);
+            juce::MidiBuffer m;
+            bp->processBlockBypassed (b, m);
+            check (b.getMagnitude (0, 512) < 1.0e-9f, "bypassed by the host: silence, the input does not pass through");
+        }
+
+        // mono output with a stereo input: the buffer has two channels but the host hears the first one only,
+        // so Slicer must render the mono downmix there. One layer panned hard right: in stereo its left is silent.
+        {
+            auto mp = std::make_unique<SlicerAudioProcessor>();
+            juce::AudioProcessor::BusesLayout layout;
+            layout.inputBuses.add (juce::AudioChannelSet::stereo());
+            layout.outputBuses.add (juce::AudioChannelSet::mono());
+            const bool laidOut = mp->setBusesLayout (layout);
+            mp->prepareToPlay (48000.0, 512);
+            mp->loadSampleFiles ({ wavFile });
+            waitFor ([&] { return mp->getActiveSample() != nullptr && ! mp->isLoadingSamples(); });
+            mp->setParam ("layers", 1.0f);
+            mp->boxes[0].x.store (1.0f);
+            mp->boxes[0].y.store (0.5f);
+            mp->setParam ("play", 1.0f);
+            juce::AudioBuffer<float> mout;
+            render (*mp, mout, 20);
+            const float monoPeak = mout.getMagnitude (0, 0, mout.getNumSamples());   // render() measures both channels
+            check (laidOut && mp->getTotalNumOutputChannels() == 1 && monoPeak > 0.01f,
+                   "mono output + stereo input: the mono downmix is on the channel the host hears (peak "
+                       + juce::String (monoPeak, 3) + ")");
+        }
+
+        // a file whose header claims hours (here a FLAC saying 9 h) is refused, not allocated
+        {
+            auto broken = outDir.getChildFile ("broken_header.flac");
+            broken.deleteFile();
+            {
+                juce::AudioBuffer<float> b (1, 4410);
+                b.clear();
+                std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (broken);
+                auto w = juce::FlacAudioFormat().createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (44100)
+                                                                                                    .withNumChannels (1)
+                                                                                                    .withBitsPerSample (16));
+                if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+            juce::MemoryBlock bytes;
+            broken.loadFileAsData (bytes);
+            auto* d = static_cast<juce::uint8*> (bytes.getData());
+            const bool isFlac = bytes.getSize() > 26 && std::memcmp (d, "fLaC", 4) == 0 && (d[4] & 0x7f) == 0;   // STREAMINFO first
+            if (isFlac)
+            {
+                // STREAMINFO total samples: the low 4 bits of byte 21 and bytes 22-25 (big-endian)
+                const juce::uint32 total = 1500000000u;
+                d[21] = (juce::uint8) (d[21] & 0xf0);
+                for (int i = 0; i < 4; ++i) d[22 + i] = (juce::uint8) (total >> (24 - 8 * i));
+                broken.replaceWithData (bytes.getData(), bytes.getSize());
+            }
+            const int before = rp->getLibrary().size();
+            rp->loadSampleFiles ({ broken });
+            waitFor ([&] { return ! rp->isLoadingSamples(); });
+            check (isFlac && rp->getLibrary().size() == before && rp->getStatus().contains ("too long"),
+                   "a header claiming hours is refused (" + rp->getStatus() + ")");
+            broken.deleteFile();
+        }
+
+        // opening Help (H) in the middle of a node drag closes the host gesture the drag opened
+        {
+            struct Gestures : juce::AudioProcessorListener
+            {
+                int begins = 0, ends = 0;
+                void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+                void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+                void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override { ++begins; }
+                void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override   { ++ends; }
+            } gestures;
+            rp->setParam ("node0x", 0.2f); rp->setParam ("node0y", 0.2f);
+            rp->setParam ("node1x", 0.8f); rp->setParam ("node1y", 0.8f);
+            rp->setParam ("node2x", 0.5f); rp->setParam ("node2y", 0.5f);
+            std::unique_ptr<juce::AudioProcessorEditor> ed (rp->createEditor());
+            ed->setSize (1280, 780);
+            FieldComponent* field = nullptr;
+            for (auto* c : ed->getChildren())
+                if ((field = dynamic_cast<FieldComponent*> (c)) != nullptr) break;
+            if (field != nullptr)
+            {
+                rp->addListener (&gestures);
+                const juce::Point<float> at (0.2f * (float) field->getWidth(), 0.2f * (float) field->getHeight());
+                const auto now = juce::Time::getCurrentTime();
+                const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                          field, field, now, at, now, 1, false);
+                field->mouseDown (e);
+                const int begun = gestures.begins;
+                ed->keyPressed (juce::KeyPress ('h', {}, 'h'));
+                field->mouseUp (e);
+                rp->removeListener (&gestures);
+                check (begun == 2 && gestures.ends == 2, "Help opened mid-drag ends the node's host gestures ("
+                           + juce::String (gestures.begins) + " begun, " + juce::String (gestures.ends) + " ended)");
+            }
+            else check (false, "the editor has a field");
         }
     }
 
